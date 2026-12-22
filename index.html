@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Ultron Flow 8K Projection — Live 3D Viewer</title>
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
+<style>
+  :root{
+    --bg:#F5F5F7; --panel:#FFFFFF; --text:#111214; --muted:#6b6f76; --line:rgba(0,0,0,.09);
+    --accent:#1d4ed8; --stage:#F5F5F7; --card:#FFFFFF; --shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.06);
+  }
+  body[data-ui="dark"]{
+    --bg:#07080A; --panel:#0E1014; --text:#EEF1F5; --muted:#9aa1ab; --line:rgba(255,255,255,.10);
+    --accent:#7aa2ff; --card:#0E1014; --shadow:0 1px 2px rgba(0,0,0,.5),0 8px 24px rgba(0,0,0,.4);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Inter,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;transition:background .25s,color .25s}
+  header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px;padding:18px 24px 10px;max-width:1400px;margin:0 auto}
+  h1{font-size:20px;margin:0;font-weight:600;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:13px}
+  main{max-width:1400px;margin:0 auto;padding:0 24px 40px}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px}
+  @media (max-width:980px){.layout{grid-template-columns:1fr}}
+  .stage-wrap{position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--stage);transition:background .25s}
+  model-viewer{display:block;width:100%;height:min(72vh,760px);min-height:420px;background:var(--stage);--progress-bar-height:0px;--poster-color:transparent}
+  @media (max-width:640px){model-viewer{height:60vh;min-height:340px}}
+  .hint{position:absolute;left:14px;bottom:12px;font-size:12px;color:var(--muted);background:color-mix(in srgb, var(--panel) 78%, transparent);padding:5px 9px;border-radius:999px;border:1px solid var(--line);pointer-events:none}
+  .loader{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--stage);transition:opacity .4s;z-index:3}
+  .loader.done{opacity:0;pointer-events:none}
+  .loader .pct{font-variant-numeric:tabular-nums;font-size:34px;font-weight:600;letter-spacing:-.02em}
+  .loader .lbl{font-size:13px;color:var(--muted)}
+  .bar{width:min(360px,70%);height:8px;border-radius:999px;background:rgba(127,127,127,.22);overflow:hidden}
+  .bar > i{display:block;height:100%;width:0%;background:var(--accent);border-radius:999px;transition:width .15s linear}
+  .err{color:#d33;font-size:13px;display:none}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:16px;display:flex;flex-direction:column;gap:18px;align-self:start}
+  .group{display:flex;flex-direction:column;gap:8px}
+  .group > label,.gtitle{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+  .row{display:flex;gap:8px;align-items:center}
+  select,button{font:inherit;font-size:14px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+  select{flex:1;min-width:0}
+  button{cursor:pointer;transition:transform .06s,background .15s}
+  button:active{transform:scale(.98)}
+  button.primary{background:var(--accent);border-color:transparent;color:#fff;min-width:84px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .seg{display:flex;gap:6px}
+  .seg button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;padding:8px 4px}
+  .seg .swatch{width:22px;height:22px;border-radius:50%;border:1px solid rgba(127,127,127,.4)}
+  .seg button[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .val{font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted)}
+  .facts{font-size:12.5px;color:var(--muted);line-height:1.55;border-top:1px solid var(--line);padding-top:12px}
+  .facts b{color:var(--text);font-weight:600}
+  h2{font-size:15px;margin:30px 0 12px;font-weight:600}
+  .gallery{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  @media (max-width:980px){.gallery{grid-template-columns:repeat(2,1fr)}}
+  figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow);cursor:zoom-in}
+  figure img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:#fff}
+  figcaption{padding:9px 12px;font-size:13px;color:var(--text);display:flex;justify-content:space-between}
+  figcaption span{color:var(--muted);font-size:12px}
+  .lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;z-index:20;padding:20px;cursor:zoom-out}
+  .lb.open{display:flex}
+  .lb img{max-width:96vw;max-height:86vh;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+  .lb .cap{color:#fff;font-size:14px}
+  .lb .nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:50%;width:44px;height:44px;font-size:20px}
+  .lb .prev{left:16px}.lb .next{right:16px}
+</style>
+</head>
+<body data-ui="light">
+<header>
+  <h1>Ultron — Flow Multi-View Projection (Gate 1)</h1>
+  <div class="sub">Live interactive 3D viewer · 14-bone rig · always-on white LED eyes · ultron_rigged_projected.glb (41.0 MB, full 4K)</div>
+<a href="./ultron_rigged_projected.glb" download style="margin-left:auto;font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;border:1px solid var(--line);padding:6px 12px;border-radius:999px;">Download Full 4K GLB (41.0 MB)</a></header>
+<main>
+  <div class="layout">
+    <div class="stage-wrap" id="stage">
+      <model-viewer id="mv"
+        src="./ultron_projected_universal.glb?v=proj1"
+        camera-controls
+        touch-action="pan-y"
+        shadow-intensity="0.6"
+        exposure="1.05"
+        tone-mapping="neutral"
+        interaction-prompt="auto"
+        alt="Ultron Flow Multi-View Projection 3D Model">
+      </model-viewer>
+      <div class="loader" id="loader">
+        <div class="pct" id="pct">0%</div>
+        <div class="bar"><i id="barfill"></i></div>
+        <div class="lbl" id="loadlbl">Loading 3D model (12.0 MB preview)…</div>
+        <div class="err" id="loaderr">The model could not be loaded. Try reloading the page.</div>
+      </div>
+      <div class="hint">Drag to orbit · Scroll or pinch to zoom · Right-drag or two-finger drag to pan</div>
+    </div>
+
+    <aside class="panel">
+      <div class="group">
+        <label for="anim">Animation clip</label>
+        <div class="row">
+          <select id="anim" disabled><option>Loading…</option></select>
+          <button class="primary" id="play" disabled>Play</button>
+        </div>
+        <div class="val" id="animnote"></div>
+      </div>
+
+      <div class="group">
+        <div class="gtitle">Background</div>
+        <div class="seg" id="bgs">
+          <button data-bg="#F5F5F7" aria-pressed="true"><span class="swatch" style="background:#F5F5F7"></span>Studio White</button>
+          <button data-bg="#07080A" aria-pressed="false"><span class="swatch" style="background:#07080A"></span>Dark Obsidian</button>
+          <button data-bg="#FFFFFF" aria-pressed="false"><span class="swatch" style="background:#FFFFFF"></span>Pure White</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="row" style="justify-content:space-between"><label class="gtitle" for="expo">Exposure</label><span class="val" id="expoval">1.05</span></div>
+        <input type="range" id="expo" min="0.6" max="1.8" step="0.01" value="1.05" />
+      </div>
+
+      <div class="group">
+        <button id="reset">Reset Camera</button>
+      </div>
+
+      <div class="facts">
+        <div><b>File:</b> ultron_rigged_projected.glb · 43,024,652 bytes · preview ultron_projected_universal.glb · 12,560,508 bytes</div>
+        <div><b>Materials:</b> Ultron_Armor_CarbonSatin, Ultron_Visor_Glass, Ultron_LED_Eyes</div>
+        <div><b>Clips in GLB:</b> <span id="cliplist">checking…</span></div>
+        <div><b>Note:</b> No blink morph and no animations in this file; the white LED eyes are always on. Deck-tap clips (Overview, Whiteboard, Results) and idle motion are not authored yet.</div>
+      </div>
+    </aside>
+  </div>
+
+  <h2>Gate 1 Studio Preview Renders (Flow Projection)</h2>
+  <div class="gallery" id="gallery">
+    <figure data-i="0"><img src="./projected_front_neutral.png" alt="Front Neutral" loading="lazy" /><figcaption>Front Neutral <span>Enlarge</span></figcaption></figure>
+    <figure data-i="1"><img src="./projected_3quarter_posed.png" alt="3/4 Posed" loading="lazy" /><figcaption>3/4 Posed <span>Enlarge</span></figcaption></figure>
+    <figure data-i="2"><img src="./projected_visor_closeup.png" alt="Visor Close-Up" loading="lazy" /><figcaption>Visor Close-Up <span>Enlarge</span></figcaption></figure>
+    <figure data-i="3"><img src="./projected_back.png" alt="Back Armor" loading="lazy" /><figcaption>Back Armor <span>Enlarge</span></figcaption></figure>
+  </div>
+</main>
+
+<div class="lb" id="lb" role="dialog" aria-modal="true">
+  <button class="nav prev" id="lbprev" aria-label="Previous">&#8249;</button>
+  <img id="lbimg" alt="" />
+  <div class="cap" id="lbcap"></div>
+  <button class="nav next" id="lbnext" aria-label="Next">&#8250;</button>
+</div>
+
+<script>
+(function(){
+  const mv = document.getElementById('mv');
+  const loader = document.getElementById('loader');
+  const pct = document.getElementById('pct');
+  const fill = document.getElementById('barfill');
+  const loadlbl = document.getElementById('loadlbl');
+  const loaderr = document.getElementById('loaderr');
+  const animSel = document.getElementById('anim');
+  const playBtn = document.getElementById('play');
+  const animnote = document.getElementById('animnote');
+  const cliplist = document.getElementById('cliplist');
+  const TOTAL = 12560508;
+
+  mv.addEventListener('progress', (e) => {
+    const p = Math.min(1, e.detail.totalProgress || 0);
+    const n = Math.round(p * 100);
+    pct.textContent = n + '%';
+    fill.style.width = n + '%';
+    if (p < 1) loadlbl.textContent = 'Loading 3D model… ' + (p*TOTAL/1048576).toFixed(1) + ' of ' + (TOTAL/1048576).toFixed(1) + ' MB';
+    else loadlbl.textContent = 'Preparing scene…';
+  });
+
+  function populateAnims(){
+    const list = mv.availableAnimations || [];
+    cliplist.textContent = list.length ? list.join(', ') : 'none';
+    animSel.innerHTML = '';
+    if (!list.length){
+      animSel.innerHTML = '<option>No clips in file</option>';
+      animnote.textContent = 'This GLB contains no animation clips.';
+      return;
+    }
+    const none = document.createElement('option'); none.value=''; none.textContent='None (static pose)'; animSel.appendChild(none);
+    list.forEach(n => { const o=document.createElement('option'); o.value=n; o.textContent=n; animSel.appendChild(o); });
+    animSel.value = list.includes('Idle') ? 'Idle' : list[0];
+    mv.animationName = animSel.value;
+    animSel.disabled = false;
+    playBtn.disabled = false;
+    playBtn.textContent = 'Play';
+    animnote.textContent = list.length + ' clip' + (list.length>1?'s':'') + ' available.';
+  }
+
+  mv.addEventListener('load', () => {
+    pct.textContent = '100%'; fill.style.width = '100%';
+    populateAnims();
+    setTimeout(() => loader.classList.add('done'), 250);
+  });
+  mv.addEventListener('error', () => {
+    loaderr.style.display = 'block';
+    loadlbl.textContent = 'Load failed';
+  });
+
+  animSel.addEventListener('change', () => {
+    mv.pause();
+    mv.animationName = animSel.value || null;
+    if (!animSel.value) mv.currentTime = 0;
+    playBtn.textContent = 'Play';
+  });
+  playBtn.addEventListener('click', () => {
+    if (!animSel.value){ animSel.selectedIndex = 1; mv.animationName = animSel.value; }
+    if (mv.paused){ mv.play({repetitions: Infinity}); playBtn.textContent = 'Pause'; }
+    else { mv.pause(); playBtn.textContent = 'Play'; }
+  });
+
+  document.querySelectorAll('#bgs button').forEach(b => {
+    b.addEventListener('click', () => {
+      const c = b.dataset.bg;
+      document.getElementById('stage').style.setProperty('--stage', c);
+      document.querySelectorAll('#bgs button').forEach(x => x.setAttribute('aria-pressed', String(x===b)));
+      document.body.dataset.ui = (c === '#07080A') ? 'dark' : 'light';
+    });
+  });
+
+  const expo = document.getElementById('expo');
+  expo.addEventListener('input', () => {
+    mv.exposure = expo.value;
+    document.getElementById('expoval').textContent = Number(expo.value).toFixed(2);
+  });
+
+  document.getElementById('reset').addEventListener('click', () => {
+    mv.cameraOrbit = 'auto auto auto';
+    mv.cameraTarget = 'auto auto auto';
+    mv.fieldOfView = 'auto';
+    mv.jumpCameraToGoal();
+  });
+
+  // Lightbox
+  const figs = Array.from(document.querySelectorAll('#gallery figure'));
+  const items = figs.map(f => ({src: f.querySelector('img').src, cap: f.querySelector('figcaption').firstChild.textContent.trim()}));
+  const lb = document.getElementById('lb'), lbimg = document.getElementById('lbimg'), lbcap = document.getElementById('lbcap');
+  let cur = 0;
+  function show(i){ cur = (i + items.length) % items.length; lbimg.src = items[cur].src; lbimg.alt = items[cur].cap; lbcap.textContent = items[cur].cap + '  (' + (cur+1) + '/' + items.length + ')'; lb.classList.add('open'); }
+  figs.forEach(f => f.addEventListener('click', () => show(Number(f.dataset.i))));
+  lb.addEventListener('click', (e) => { if (e.target.id==='lbprev'){ show(cur-1);} else if (e.target.id==='lbnext'){ show(cur+1);} else lb.classList.remove('open'); });
+  document.addEventListener('keydown', (e) => { if (!lb.classList.contains('open')) return; if (e.key==='Escape') lb.classList.remove('open'); if (e.key==='ArrowLeft') show(cur-1); if (e.key==='ArrowRight') show(cur+1); });
+})();
+</script>
+</body>
+</html>
