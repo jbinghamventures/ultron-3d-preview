@@ -8,7 +8,7 @@
 <style>
   :root{
     --bg:#F5F5F7; --panel:#FFFFFF; --text:#111214; --muted:#6b6f76; --line:rgba(0,0,0,.09);
-    --accent:#1d4ed8; --stage:#F5F5F7; --card:#FFFFFF; --shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.06);
+    --accent:#1d4ed8; --stage:#07080A; --card:#FFFFFF; --shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.06);
   }
   body[data-ui="dark"]{
     --bg:#07080A; --panel:#0E1014; --text:#EEF1F5; --muted:#9aa1ab; --line:rgba(255,255,255,.10);
@@ -67,20 +67,20 @@
   .lb .prev{left:16px}.lb .next{right:16px}
 </style>
 </head>
-<body data-ui="light">
+<body data-ui="dark">
 <header>
-  <h1>Ultron — Full-Body Retopo + Smooth Visor (Gate 1)</h1>
-  <div class="sub">Live interactive 3D viewer · 33,607 clean quads (68,350 tris) · 0 Tripo faces remaining · 14-bone rig · always-on white LED eyes · smooth curved smoked-glass visor</div>
-<a href="./ultron_retopo_rigged_4k.glb?v=retopo1" download style="margin-left:auto;font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;border:1px solid var(--line);padding:6px 12px;border-radius:999px;">Download Full 4K GLB (17.9 MB)</a></header>
+  <h1>Ultron — High-Density Obsidian Retopo + Smooth Visor (Gate 1 v2)</h1>
+  <div class="sub">Live interactive 3D viewer · 178,811 high-density polys (174,971 body + 3,840 visor dome) · 0 Tripo faces remaining · deep obsidian carbon-fiber + 4K normal map · 14-bone rig · always-on white LED eyes</div>
+<a href="./ultron_retopo_rigged_4k.glb?v=retopo2" download style="margin-left:auto;font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;border:1px solid var(--line);padding:6px 12px;border-radius:999px;">Download Full 4K GLB (55.4 MB)</a></header>
 <main>
   <div class="layout">
     <div class="stage-wrap" id="stage">
       <model-viewer id="mv"
-        src="./ultron_retopo_universal.glb?v=retopo1"
+        src="./ultron_retopo_universal.glb?v=retopo2"
         camera-controls
         touch-action="pan-y"
         shadow-intensity="0.6"
-        exposure="1.05"
+        exposure="0.90"
         tone-mapping="neutral"
         interaction-prompt="auto"
         alt="Ultron Full-Body Retopology 3D Model">
@@ -88,7 +88,7 @@
       <div class="loader" id="loader">
         <div class="pct" id="pct">0%</div>
         <div class="bar"><i id="barfill"></i></div>
-        <div class="lbl" id="loadlbl">Loading 3D model (4.4 MB preview)…</div>
+        <div class="lbl" id="loadlbl">Loading 3D model (13.2 MB preview)…</div>
         <div class="err" id="loaderr">The model could not be loaded. Try reloading the page.</div>
       </div>
       <div class="hint">Drag to orbit · Scroll or pinch to zoom · Right-drag or two-finger drag to pan</div>
@@ -107,15 +107,15 @@
       <div class="group">
         <div class="gtitle">Background</div>
         <div class="seg" id="bgs">
-          <button data-bg="#F5F5F7" aria-pressed="true"><span class="swatch" style="background:#F5F5F7"></span>Studio White</button>
-          <button data-bg="#07080A" aria-pressed="false"><span class="swatch" style="background:#07080A"></span>Dark Obsidian</button>
+          <button data-bg="#F5F5F7" aria-pressed="false"><span class="swatch" style="background:#F5F5F7"></span>Studio White</button>
+          <button data-bg="#07080A" aria-pressed="true"><span class="swatch" style="background:#07080A"></span>Dark Obsidian</button>
           <button data-bg="#FFFFFF" aria-pressed="false"><span class="swatch" style="background:#FFFFFF"></span>Pure White</button>
         </div>
       </div>
 
       <div class="group">
-        <div class="row" style="justify-content:space-between"><label class="gtitle" for="expo">Exposure</label><span class="val" id="expoval">1.05</span></div>
-        <input type="range" id="expo" min="0.6" max="1.8" step="0.01" value="1.05" />
+        <div class="row" style="justify-content:space-between"><label class="gtitle" for="expo">Exposure</label><span class="val" id="expoval">0.90</span></div>
+        <input type="range" id="expo" min="0.6" max="1.8" step="0.01" value="0.90" />
       </div>
 
       <div class="group">
@@ -123,7 +123,7 @@
       </div>
 
       <div class="facts">
-        <div><b>File:</b> ultron_retopo_rigged_4k.glb · 17,884,772 bytes · preview ultron_retopo_universal.glb · 4,383,644 bytes</div>
+        <div><b>File:</b> ultron_retopo_rigged_4k.glb · 55,434,856 bytes · preview ultron_retopo_universal.glb · 13,158,912 bytes</div>
         <div><b>Materials:</b> Ultron_Armor_CarbonSatin, Ultron_Visor_Glass, Ultron_LED_Eyes</div>
         <div><b>Clips in GLB:</b> <span id="cliplist">checking…</span></div>
         <div><b>Note:</b> No blink morph and no animations in this file; the white LED eyes are always on. Deck-tap clips (Overview, Whiteboard, Results) and idle motion are not authored yet.</div>
@@ -131,12 +131,12 @@
     </aside>
   </div>
 
-  <h2>Gate 1 Studio Preview Renders (Full-Body Retopo + Smooth Visor)</h2>
+  <h2>Gate 1 Studio Preview Renders (v2 High-Density Obsidian Carbon-Fiber)</h2>
   <div class="gallery" id="gallery">
-    <figure data-i="0"><img src="./retopo_front_neutral.png?v=retopo1" alt="Front Neutral" loading="lazy" /><figcaption>Front Neutral <span>Enlarge</span></figcaption></figure>
-    <figure data-i="1"><img src="./retopo_3quarter_posed.png?v=retopo1" alt="3/4 Posed" loading="lazy" /><figcaption>3/4 Posed <span>Enlarge</span></figcaption></figure>
-    <figure data-i="2"><img src="./retopo_visor_closeup.png?v=retopo1" alt="Visor Close-Up" loading="lazy" /><figcaption>Visor Close-Up <span>Enlarge</span></figcaption></figure>
-    <figure data-i="3"><img src="./retopo_back.png?v=retopo1" alt="Back Armor" loading="lazy" /><figcaption>Back Armor <span>Enlarge</span></figcaption></figure>
+    <figure data-i="0"><img src="./retopo_v2_front_neutral.png?v=retopo2" alt="Front Neutral" loading="lazy" /><figcaption>Front Neutral <span>Enlarge</span></figcaption></figure>
+    <figure data-i="1"><img src="./retopo_v2_3quarter_posed.png?v=retopo2" alt="3/4 Posed" loading="lazy" /><figcaption>3/4 Posed <span>Enlarge</span></figcaption></figure>
+    <figure data-i="2"><img src="./retopo_v2_visor_closeup.png?v=retopo2" alt="Visor Close-Up" loading="lazy" /><figcaption>Visor Close-Up <span>Enlarge</span></figcaption></figure>
+    <figure data-i="3"><img src="./retopo_v2_back.png?v=retopo2" alt="Back Armor" loading="lazy" /><figcaption>Back Armor <span>Enlarge</span></figcaption></figure>
   </div>
 </main>
 
@@ -159,7 +159,7 @@
   const playBtn = document.getElementById('play');
   const animnote = document.getElementById('animnote');
   const cliplist = document.getElementById('cliplist');
-  const TOTAL = 4383644;
+  const TOTAL = 13158912;
 
   mv.addEventListener('progress', (e) => {
     const p = Math.min(1, e.detail.totalProgress || 0);
