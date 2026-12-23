@@ -22,9 +22,10 @@ export const BONE_PARENT = Object.freeze({
   Shoulder_L: 'Torso', UpperArm_L: 'Shoulder_L', Elbow_L: 'UpperArm_L', Wrist_L: 'Elbow_L', Hand_L: 'Wrist_L',
   Shoulder_R: 'Torso', UpperArm_R: 'Shoulder_R', Elbow_R: 'UpperArm_R', Wrist_R: 'Elbow_R', Hand_R: 'Wrist_R',
 });
-// Console panes, left to right: Boardroom, Content Factory, Results (3-pane smoked-glass console).
+// Console panes, left to right: Your AI CEO, AutoPilot, Replace & Scale (3-pane smoked-glass console).
+// Internal deck ids (Boardroom / ContentFactory / Results) are the GLB node slots and stay unchanged.
 export const DECKS = Object.freeze(['Boardroom', 'ContentFactory', 'Results']);
-export const DECK_LABELS = Object.freeze({ Boardroom: 'Boardroom', ContentFactory: 'Content Factory', Results: 'Results' });
+export const DECK_LABELS = Object.freeze({ Boardroom: 'Your AI CEO', ContentFactory: 'AutoPilot', Results: 'Replace & Scale' });
 export const LED_EYE_COLOR = '#EEF6FF';
 export const LED_EYE_COUNT = 28;
 

@@ -134,12 +134,43 @@ function setupConsole(root) {
     highlight[d] = 0;
     addCheckOverlay(d);
     addRipple(d);
+    applyPaneLabel(d);
   }
   // Glass on top should not block pane picking.
   const glass = root.getObjectByName('Console_Top_Glass');
   if (glass) glass.raycast = () => {};
 }
 
+
+// ---- hero pane labels (Dec 22, 2026): Your AI CEO | AutoPilot | Replace & Scale ----------
+// The old Boardroom / Content Factory / Results dashboards were baked into each pane's base-color +
+// emissive texture inside the console GLB. We swap BOTH maps for the new minimalist label texture,
+// so the old text is fully replaced (no overlay, no double text). Console GLB file stays untouched.
+const PANE_LABEL_TEX = {
+  Boardroom: './assets/pane_label_your_ai_ceo.webp',
+  ContentFactory: './assets/pane_label_autopilot.webp',
+  Results: './assets/pane_label_replace_scale.webp',
+};
+const paneLabelState = { loaded: 0, error: null };
+const texLoader = new THREE.TextureLoader();
+function applyPaneLabel(d) {
+  const p = panes[d]; if (!p) return;
+  texLoader.load(new URL(PANE_LABEL_TEX[d], import.meta.url).href, (tex) => {
+    const old = p.mat.map;
+    tex.flipY = false; // glTF UV convention, same as the baked pane textures
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.ClampToEdgeWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+    tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+    p.mat.map = tex;
+    if (p.mat.emissiveMap) p.mat.emissiveMap = tex;
+    p.mat.needsUpdate = true;
+    p.labelTex = tex;
+    if (old && old !== tex) old.dispose();
+    paneLabelState.loaded++;
+  }, undefined, (e) => { paneLabelState.error = String(e && e.message || e); });
+}
 
 // ---- green checkmark completion state per pane ----------------------------------
 const CHECK_COLOR = '#3BE89B';
@@ -296,6 +327,7 @@ function onImpact(d) {
   if (p.basePosY === undefined) p.basePosY = p.mesh.position.y;
   press[d] = { t: 0, active: true };
   if (ripples[d]) { ripples[d].userData.t = 0; ripples[d].visible = true; }
+  scheduleBreakdown(d);
 }
 // The pane sits only ~0.001 above the obsidian body / carbon frame surfaces, so lowering the pane alone
 // buries it under them (display + checkmark vanish). Move the console shell down by the same offset so the
@@ -338,6 +370,86 @@ function updatePress(dt) {
     }
   }
   for (const s of shellNodes) s.m.position.y = s.base + sharedDip;
+}
+
+
+// ---- hero pane breakdown view ---------------------------------------------------
+const BREAKDOWN = {
+  Boardroom: {
+    kicker: '01 · FLASH CORE', title: 'Your AI CEO',
+    sub: 'Executive Management Across Your Entire Business',
+    hook: 'One executive brain managing every moving part — with guardrails built in so nothing slips.',
+    pillars: [
+      ['Unified Command', 'Manages Content Factory, CRM, project management software, marketing, sales, and daily ops from one place.'],
+      ['Guardrails & Oversight', 'Enforces approvals, brand rules, and operating standards automatically across every workflow.'],
+      ['Decision Clarity', 'Cuts through noise with clear priorities, daily status, and exact next moves.'],
+      ['Founder Freedom', 'Pulls you out of daily firefighting so you stay on vision, deals, and leadership.'],
+    ],
+  },
+  ContentFactory: {
+    kicker: '02 · FLASH AUTOPILOT', title: 'AutoPilot',
+    sub: 'Autonomous Execution & Recursive Intelligence',
+    hook: "Flash doesn't wait to be prompted — it learns, builds, and executes tasks end to end on its own.",
+    pillars: [
+      ['Recursive Learning', 'Continuously improves from every output, correction, and workflow without re-explaining your business.'],
+      ['Software Factory', 'Turns specs and ideas directly into working systems, tools, and structured deliverables.'],
+      ['Autonomous Specialist Rooms', 'Routes work across dedicated rooms (strategy, content, marketing, ops) and ships in hours, not weeks.'],
+      ['24/7 Task Execution', 'Runs routines, follow-through, and multi-step execution around the clock without you as the bottleneck.'],
+    ],
+  },
+  Results: {
+    kicker: '03 · ROI', title: 'Replace & Scale',
+    sub: 'First-Dollar ROI, Time Back & AI-Native Velocity',
+    hook: 'Why Flash is the first dollar a CEO should spend before any other tool, agency, or hire.',
+    pillars: [
+      ['Replace Agencies & Tool Bloat', 'Consolidates fragmented SaaS subscriptions and $5k–$15k/mo retainers into one system you own.'],
+      ['Reclaim Executive Time', 'Eliminates hours of coordination, manual handoffs, and managing contractors.'],
+      ['Scale Faster With Raw AI Mastery', 'Built with deep native understanding of how AI actually works so output compounds without adding payroll.'],
+      ['Measurable Traction', 'Connects daily execution directly to pipeline, output velocity, and real business growth.'],
+    ],
+  },
+};
+const BREAKDOWN_DELAY_MS = 400; // after the hand impact (checkmark + dip + ripple)
+const bdEl = document.getElementById('breakdown');
+const bdBody = document.getElementById('bd-body');
+let bdDeck = null, bdTimer = null;
+const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+function renderBreakdown(d) {
+  const b = BREAKDOWN[d]; if (!b || !bdBody) return;
+  bdDeck = d;
+  bdBody.innerHTML =
+    '<div class="bd-kicker">' + esc(b.kicker) + '</div>' +
+    '<h2 id="bd-title">' + esc(b.title) + '</h2>' +
+    '<p class="bd-sub">' + esc(b.sub) + '</p>' +
+    '<p class="bd-hook">' + esc(b.hook) + '</p>' +
+    '<ol class="bd-pillars">' + b.pillars.map((p, i) =>
+      '<li><span class="n">0' + (i + 1) + '</span><div><b>' + esc(p[0]) + '</b><span>' + esc(p[1]) + '</span></div></li>').join('') +
+    '</ol>';
+  for (const t of bdEl.querySelectorAll('.bd-tabs button')) t.setAttribute('aria-selected', String(t.dataset.deck === d));
+}
+function openBreakdown(d) {
+  if (!BREAKDOWN[d] || !bdEl) return;
+  renderBreakdown(d);
+  bdEl.classList.add('open');
+  bdEl.setAttribute('aria-hidden', 'false');
+}
+function closeBreakdown() {
+  if (!bdEl) return;
+  clearTimeout(bdTimer); bdTimer = null;
+  bdEl.classList.remove('open');
+  bdEl.setAttribute('aria-hidden', 'true');
+}
+function scheduleBreakdown(d) {
+  if (!BREAKDOWN[d]) return;
+  clearTimeout(bdTimer);
+  bdTimer = setTimeout(() => { bdTimer = null; openBreakdown(d); }, BREAKDOWN_DELAY_MS);
+}
+if (bdEl) {
+  document.getElementById('bd-close').addEventListener('click', closeBreakdown);
+  for (const t of bdEl.querySelectorAll('.bd-tabs button')) t.addEventListener('click', (e) => { e.stopPropagation(); openBreakdown(t.dataset.deck); });
+  bdEl.addEventListener('pointerdown', (e) => { if (e.target === bdEl) closeBreakdown(); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBreakdown(); });
 }
 
 // ---- loading -------------------------------------------------------------------
@@ -434,6 +546,9 @@ async function boot() {
     envReady: () => envReady,
     boneWorld: (n) => { const b = controller.bones[n]; if (!b) return null; const v = new THREE.Vector3(); b.getWorldPosition(v); return v.toArray(); },
     pressOffset: (d) => (panes[d] ? (panes[d].pressOffset || 0) : null),
+    paneLabels: () => ({ ...paneLabelState, labels: { ...DECK_LABELS }, maps: Object.fromEntries(DECKS.map((d) => [d, panes[d] && panes[d].labelTex ? panes[d].labelTex.image && (panes[d].labelTex.image.width + 'x' + panes[d].labelTex.image.height) : null])) }),
+    breakdown: () => ({ open: !!bdEl && bdEl.classList.contains('open'), deck: bdDeck, title: bdDeck ? BREAKDOWN[bdDeck].title : null }),
+    openBreakdown, closeBreakdown,
     paneScreen: (d) => {
       const p = panes[d]; if (!p) return null;
       const box = new THREE.Box3().setFromObject(p.mesh); const c = box.getCenter(new THREE.Vector3());

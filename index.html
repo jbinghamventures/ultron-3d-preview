@@ -47,6 +47,38 @@
   body.embed #hud, body.embed #controls, body.embed #caption, body.embed #herdrMock { display:none !important; }
   body.embed #stage { left:0 !important; right:0 !important; width:100% !important; border-left:0 !important; }
   @media (max-width: 760px) { #hud { width: calc(100% - 28px); max-height: 34%; } #caption { display:none; } }
+
+  /* ---- Hero pane breakdown view (minimalist smoked glass) ---- */
+  #breakdown { position:absolute; inset:0; z-index:20; display:flex; align-items:center; justify-content:flex-end; padding:24px clamp(16px, 4vw, 56px); pointer-events:none; opacity:0; visibility:hidden; transition:opacity .38s ease, visibility 0s linear .38s; background:linear-gradient(90deg, rgba(3,4,6,0) 35%, rgba(3,4,6,.55) 100%); }
+  #breakdown.open { opacity:1; visibility:visible; pointer-events:auto; transition:opacity .38s ease; }
+  #breakdown .bd-card { position:relative; width:min(520px, 100%); max-height:calc(100% - 8px); overflow:auto; padding:26px 30px 28px; border-radius:20px; color:#F8FAFC;
+    background:linear-gradient(160deg, rgba(14,17,23,.86) 0%, rgba(6,8,11,.92) 55%, rgba(3,4,6,.94) 100%);
+    border:1px solid rgba(255,255,255,.09); box-shadow:0 30px 80px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
+    backdrop-filter:blur(22px) saturate(120%); -webkit-backdrop-filter:blur(22px) saturate(120%);
+    transform:translateX(28px) scale(.985); transition:transform .42s cubic-bezier(.2,.8,.2,1); font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #breakdown.open .bd-card { transform:none; }
+  #breakdown .bd-card::before { content:""; position:absolute; left:30px; right:30px; top:0; height:1px; background:linear-gradient(90deg, rgba(59,130,246,0), #3B82F6 30%, #60A5FA 70%, rgba(96,165,250,0)); }
+  .bd-top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:22px; }
+  .bd-tabs { display:flex; gap:4px; padding:4px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.07); }
+  .bd-tabs button { background:transparent; border:0; color:rgba(203,213,225,.62); font:inherit; font-size:12.5px; font-weight:600; padding:7px 12px; border-radius:9px; cursor:pointer; white-space:nowrap; transition:background .2s, color .2s; }
+  .bd-tabs button:hover { color:#F8FAFC; }
+  .bd-tabs button[aria-selected="true"] { background:rgba(96,165,250,.14); color:#F8FAFC; box-shadow:inset 0 0 0 1px rgba(96,165,250,.35); }
+  .bd-close { flex:none; width:34px; height:34px; border-radius:50%; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.04); color:rgba(226,232,240,.8); font-size:20px; line-height:1; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  .bd-close:hover { background:rgba(255,255,255,.1); color:#fff; }
+  .bd-kicker { font-size:11px; font-weight:600; letter-spacing:.28em; color:#93C5FD; margin-bottom:10px; }
+  #breakdown h2 { margin:0 0 6px; font-size:34px; line-height:1.1; font-weight:650; letter-spacing:-.03em; }
+  .bd-sub { margin:0 0 16px; font-size:14px; font-weight:500; color:rgba(203,213,225,.7); }
+  .bd-hook { margin:0 0 20px; padding-left:14px; border-left:2px solid #3B82F6; font-size:15.5px; line-height:1.5; color:#E5EDF8; }
+  .bd-pillars { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
+  .bd-pillars li { display:grid; grid-template-columns:30px 1fr; gap:12px; padding:13px 0; border-top:1px solid rgba(255,255,255,.06); }
+  .bd-pillars .n { font-size:12px; font-weight:600; color:rgba(147,197,253,.8); padding-top:3px; font-variant-numeric:tabular-nums; }
+  .bd-pillars b { display:block; font-size:15px; font-weight:600; color:#F8FAFC; margin-bottom:3px; letter-spacing:-.005em; }
+  .bd-pillars span { display:block; font-size:13.5px; line-height:1.5; color:rgba(203,213,225,.74); }
+  body[data-mode="herdr-tab"] #breakdown { left:auto; right:0; width:min(400px,100%); padding:12px; align-items:flex-end; }
+  body[data-mode="herdr-tab"] #breakdown .bd-card { padding:18px 18px 20px; }
+  body[data-mode="herdr-tab"] #breakdown h2 { font-size:26px; }
+  body[data-mode="herdr-tab"] .bd-tabs button { padding:6px 8px; font-size:11.5px; }
+  @media (max-width: 760px) { #breakdown { justify-content:center; align-items:flex-end; padding:12px; } #breakdown h2 { font-size:28px; } .bd-tabs button { padding:6px 9px; font-size:11.5px; } }
 </style>
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }
@@ -67,13 +99,26 @@
     <button id="mode-flash-hero" data-mode="flash-hero" aria-pressed="true">Flash Homepage Hero (AutoPilot 1A)</button>
     <button id="mode-herdr-tab" data-mode="herdr-tab" aria-pressed="false">Herdr Side Tab</button>
   </div>
-  <button class="deck" id="deck-Boardroom" data-deck="Boardroom">Boardroom</button>
-  <button class="deck" id="deck-ContentFactory" data-deck="ContentFactory">Content Factory</button>
-  <button class="deck" id="deck-Results" data-deck="Results">Results</button>
+  <button class="deck" id="deck-Boardroom" data-deck="Boardroom">Your AI CEO</button>
+  <button class="deck" id="deck-ContentFactory" data-deck="ContentFactory">AutoPilot</button>
+  <button class="deck" id="deck-Results" data-deck="Results">Replace &amp; Scale</button>
   <button class="small" id="btn-click">Tap gesture</button>
   <button class="small" id="btn-reset">Reset checks</button>
   <label><input type="checkbox" id="toggle-look" checked /> Cursor follow</label>
   <label><input type="checkbox" id="toggle-idle" checked /> Idle breathing</label>
+</div>
+<div id="breakdown" role="dialog" aria-modal="false" aria-labelledby="bd-title" aria-hidden="true">
+  <div class="bd-card">
+    <div class="bd-top">
+      <div class="bd-tabs" role="tablist" aria-label="Flash hero sections">
+        <button role="tab" data-deck="Boardroom" aria-selected="false">Your AI CEO</button>
+        <button role="tab" data-deck="ContentFactory" aria-selected="false">AutoPilot</button>
+        <button role="tab" data-deck="Results" aria-selected="false">Replace &amp; Scale</button>
+      </div>
+      <button class="bd-close" id="bd-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="bd-body" id="bd-body"></div>
+  </div>
 </div>
 <script type="module" src="./main.js"></script>
 </body>
