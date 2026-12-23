@@ -145,8 +145,8 @@ function makeClip({ duration, tracks, morphs, ...meta }) {
 }
 
 // ---- Human-like pane press ----------------------------------------------------------------------
-// Joint poses were solved against the real hand mesh and the tilted console: palm down and roughly parallel to the
-// glass, fingers pointing down its slope, the index fingertip the only thing that touches it.
+// Joint poses were solved against the real hand mesh and the tilted console: palm down, tipped toward the
+// glass, index pointing, the other fingers folded; the index fingertip is the only thing that touches it.
 //   ready  waiting over the console's back edge while a pane is hovered
 //   tuck   elbow drawn back so the hand rises (and later drops) behind the console, never through it
 //   via    over that edge, palm rolling down          hover  poised just above the pane
@@ -154,24 +154,24 @@ function makeClip({ duration, tracks, morphs, ...meta }) {
 //   lift   soft lift-off                              back   clears the edge again while the palm unwinds
 // Each row: [Shoulder pitch,yaw,roll, UpperArm p,y,r, Elbow p,y,r, Wrist p,y,r, Hand p,y,r, pronation] for the RIGHT arm.
 const POSE_SIDE = {
-  ready: [0.8, 1.8, -5.4,  13, 0.4, 1.8,  24.7, -4, -1,  -1, -8.8, 8.7,  6.7, -2.4, 3.1,  141.9],
-  tuck:  [-6.8, -4.6, 0.5,  18.9, -1.3, 8.1,  12, -9.3, -11.5,  -1.9, 2.5, 4.5,  -2.4, -0.5, 0.7,  57],
-  via:   [-2.2, -2.3, -0.8,  26.8, -1.2, 4.7,  1.2, 1.5, -4.4,  -17.4, 3.2, 1.9,  16.5, -1.5, 2.6,  122.4],
-  hover: [4.8, -0.3, -5.1,  21.7, -12.9, -1.2,  8.8, 9.2, -3.3,  -23.4, 4.9, -0.6,  11.8, 1.5, -3.4,  151.5],
-  touch: [4.2, 0.5, -6,  23.5, -9.3, -0.5,  7.1, 6.2, -4.2,  -24.4, 3.5, 1.2,  4, 1.2, -2.5,  150.9],
-  push:  [4.2, 0.6, -6.3,  23.3, -10, -0.7,  6.3, 6.3, -4.2,  -23.8, 3.7, 1.1,  3.6, 1.3, -2.8,  153.2],
-  lift:  [2.4, -1.8, -4.7,  29.2, -19.3, -3.4,  11.7, 12.5, -5.3,  -31.4, 6.2, -1.3,  1.1, 1.7, -3.9,  162.9],
-  back:  [3.9, 2.1, 0.2,  9.6, -22.7, -1.1,  26.6, 0.9, -4.4,  -9, -0.7, 0.4,  3.3, -0.3, -1.5,  127.1],
+  ready: [-3, 1.8, -9.2,  18.2, 6.5, 5.7,  21.3, 2, -0.6,  -1.4, -18, 27.6,  15.8, -5.7, 7,  137.7],
+  tuck:  [-7.9, -9.8, 9.1,  25.1, 3.7, 5.9,  19.3, -1.9, -18.2,  -30.9, -1.3, 9.2,  -16.7, 6.4, 1.2,  62.9],
+  via:   [-2.2, -4.5, 4.4,  39, 3.8, -1.2,  0.2, 2, -4.8,  -36.7, -6.5, -1.5,  -21.7, 0.9, 10.7,  116.4],
+  hover: [4.4, 2.3, -0.3,  32.5, -2.2, -5.8,  -3, 3.5, -1.1,  -23.2, 0.6, -2.4,  -22.9, -0.7, 0.4,  147.6],
+  touch: [3.2, 1.7, -2.4,  31.4, -4.5, -5.3,  -4.5, 3.6, -1.3,  -21, 1.5, -2.4,  -22.7, -0.1, -0.7,  147.3],
+  push:  [3.1, 1.6, -2.8,  31, -5.8, -6.3,  -4.9, 3.3, -1.4,  -21.4, 0.9, -1.7,  -23.2, -0.3, -0.2,  146],
+  lift:  [3.7, 1.6, -0.6,  33.5, -3.4, -5,  -7.3, 6, -4,  -24.6, -11.1, -1.9,  -2.8, 0.5, -2.2,  159.8],
+  back:  [-0.9, 0.3, 3.7,  16.5, -10.6, 0.5,  31.3, 8.8, -2.5,  -32, -3.6, 1.7,  2, 1.9, -2.5,  135.3],
 };
 const POSE_CENTER = {
-  ready: [2.7, -1.9, -7.7,  25.5, 0.3, -1.1,  5.7, 9.2, -2.1,  -5, -5, 11.6,  8.8, -2.2, 4.5,  141.1],
-  tuck:  [-10.5, -4.1, -1.3,  24, 7.6, 14.7,  7.2, -3.7, -11.3,  -0.3, 1.9, 14.7,  -5, 2.1, 0.3,  76],
-  via:   [0.5, -2.2, -3.7,  18.9, 14.7, 8.6,  9, 10.5, -5.1,  -31.6, 4.2, 5.2,  24.9, -3, 0.6,  114.1],
-  hover: [7.7, -0.4, -9.9,  25.7, -0.1, -2.4,  -7.2, 20.7, -8.7,  -16.3, 7.8, -6.4,  16.5, 0.7, -9,  132.2],
-  touch: [6.2, -0.5, -10.6,  26.3, -1.1, -5,  -3, 17.3, -7.9,  -23.7, 7.5, -3.4,  11.3, 0.6, -8.2,  133.8],
-  push:  [6.2, -0.5, -11,  26.7, -1.2, -4.9,  -4.1, 17.9, -7.6,  -24, 7.5, -2.6,  9.9, 0.6, -8,  134.4],
-  lift:  [7.6, -0.9, -9.5,  28.2, -2.9, -3,  1.2, 23.6, -8.6,  -27.9, 9.1, -1.4,  -1.1, 0.9, -8.2,  143.8],
-  back:  [0.6, 1.5, -4.5,  11.8, -6.3, 4.7,  22.4, 10.6, -4.8,  -9.8, 6.1, 2.3,  2.3, 1.5, -1.7,  128.9],
+  ready: [4, -7.6, -5.2,  30.8, 20.7, 1.6,  0.4, 19.8, -2.5,  -7.6, -14.1, 27.9,  12.4, -5.9, 19,  130.5],
+  tuck:  [-8.6, -8.9, -3.5,  23.6, 15.4, 22.4,  8, 4.6, -8.8,  -0.1, 4.5, 17.8,  -20.3, 6.8, -0.9,  100.4],
+  via:   [-2.4, -3, -6.1,  30.1, 19.3, 5.3,  15.4, 9.5, -9,  -33.9, -18.2, 27.4,  7.2, -3.1, 5.8,  127],
+  hover: [2.1, 3.6, -11.5,  32.2, 2.6, -12.9,  0.7, 13.6, -9.8,  -17.5, -7.2, -1.2,  -29, -5.2, 11.6,  158.1],
+  touch: [3, 4, -12.9,  30.3, 2.3, -12.8,  -1.7, 13.4, -8.2,  -18.1, -8.1, 1,  -30.1, -5.4, 10.7,  156.5],
+  push:  [2.5, 4.1, -13,  29.9, 2.6, -13,  -2.9, 12.2, -8.1,  -17.9, -8.6, -0.2,  -30.8, -5.6, 10.5,  156],
+  lift:  [2.1, 4.2, -12.1,  33.9, 3.8, -10.5,  3.3, 13.8, -11.6,  -25.4, -9.2, -2.2,  -36, -5.6, 9.9,  153.6],
+  back:  [6.5, -1.4, -7.4,  14.1, -3.1, 4.4,  23.9, 9.7, -14.8,  -18.6, 19.1, 10.2,  -6.4, 2.3, 14.3,  138],
 };
 // Total pronation is shared the way a human arm does it: mostly forearm roll, the rest across wrist and hand.
 const PRONATION_SPLIT = [0.65, 0.22, 0.13];
@@ -213,9 +213,10 @@ function pressClip(side, pose, extra = {}) {
   return makeClip({
     duration: P.end + 0.04, impactAt: P.touch, resumeAt: P.lift - 0.06, glanceUntil: 0.82, deck: true, arm: side, tracks,
     morphs: [
-      // Index + thumb shape the tap first; middle / ring / pinky curl ~75 ms behind and relax first.
-      [side === 'L' ? LEAD_L : LEAD_R, [[0, 0], [0.35, 0.55], [P.touch, 0.94], [P.push, 1], [P.hold, 1], [0.90, 0.34], [1.45, 0]]],
-      [side === 'L' ? FOLLOW_L : FOLLOW_R, [[0, 0], [0.18, 0], [0.445, 0.6], [P.push + 0.03, 1], [P.hold, 1], [0.80, 0.42], [1.32, 0]]],
+      // Index + thumb shape the point first; middle / ring / pinky fold in ~75 ms behind. The fold is complete before
+      // the hand comes down over the pane and opens again only after lift-off, so the index alone meets the glass.
+      [side === 'L' ? LEAD_L : LEAD_R, [[0, 0], [0.30, 0.7], [P.hover, 0.95], [P.touch, 1], [P.hold, 1], [P.lift, 0.9], [1.06, 0.55], [1.45, 0]]],
+      [side === 'L' ? FOLLOW_L : FOLLOW_R, [[0, 0], [0.06, 0], [0.24, 0.55], [P.hover, 0.96], [P.touch, 1], [P.hold, 1], [P.lift, 0.95], [1.02, 0.6], [1.36, 0]]],
       ...twist,
     ],
   });
@@ -240,7 +241,7 @@ export const CLIPS = {
   }),
   Boardroom: pressClip('R', POSE_SIDE),
   ContentFactory: pressClip('R', POSE_CENTER, {
-    Torso: { yaw: [[0, 0], [0.39, 2.1], [0.48, 2.4], [0.59, 2.4], [1.45, 0]], pitch: [[0, 0], [0.39, 1.3], [0.48, 1.5], [0.59, 1.5], [1.45, 0]] },
+    Torso: { yaw: [[0, 0], [0.39, 3.2], [0.48, 3.6], [0.59, 3.6], [1.45, 0]], pitch: [[0, 0], [0.39, 1.6], [0.48, 1.8], [0.59, 1.8], [1.45, 0]] },
   }),
   Results: pressClip('L', POSE_SIDE),
 };
@@ -273,33 +274,45 @@ const drift = (t, s) => (Math.sin(t * 0.37 + s) + 0.6 * Math.sin(t * 0.83 + s * 
 //   base, dir: finger center line   at: knuckle, middle and end joint along it   deg: flexion at each joint, morph = 1
 const PALM_NORMAL = new THREE.Vector3(0.307, -0.078, -0.948).normalize();
 const FINGERS = [
-  { name: 'index', stage: 0, base: [-0.0177, 0.0669, 0.0030], dir: [-0.111, 0.991, -0.077], at: [0.004, 0.031, 0.0595], deg: [40, 26, 10] },
-  { name: 'middle', stage: 1, base: [0.0114, 0.0676, 0.0147], dir: [0.030, 0.997, -0.071], at: [0.004, 0.035, 0.0650], deg: [18, 32, 16] },
-  { name: 'ring', stage: 1, base: [0.0390, 0.0650, 0.0246], dir: [0.159, 0.987, -0.029], at: [0.004, 0.031, 0.0600], deg: [23, 35, 17] },
-  { name: 'pinky', stage: 1, base: [0.0650, 0.0558, 0.0335], dir: [0.287, 0.958, -0.014], at: [0.004, 0.028, 0.0480], deg: [26, 38, 18] },
-  { name: 'thumb', stage: 0, base: [-0.0440, 0.0212, -0.0060], dir: [-0.600, 0.742, -0.300], at: [0.006, 0.0240], deg: [10, 16], toward: [0.70, 0.35, -0.55] },
+  { name: 'index', stage: 0, base: [-0.0177, 0.0669, 0.0030], dir: [-0.111, 0.991, -0.077], at: [0.004, 0.031, 0.0595], deg: [10, 9, 5] },
+  { name: 'middle', stage: 1, base: [0.0114, 0.0676, 0.0147], dir: [0.030, 0.997, -0.071], at: [0.004, 0.035, 0.0650], deg: [66, 84, 44] },
+  { name: 'ring', stage: 1, base: [0.0390, 0.0650, 0.0246], dir: [0.159, 0.987, -0.029], at: [0.004, 0.031, 0.0600], deg: [70, 86, 44] },
+  { name: 'pinky', stage: 1, base: [0.0650, 0.0558, 0.0335], dir: [0.287, 0.958, -0.014], at: [0.004, 0.028, 0.0480], deg: [72, 86, 42] },
+  { name: 'thumb', stage: 0, base: [-0.0440, 0.0212, -0.0060], dir: [-0.600, 0.742, -0.300], at: [0.006, 0.0240], deg: [24, 34], toward: [0.70, 0.35, -0.55] },
 ].map((f) => {
   const dir = new THREE.Vector3(...f.dir).normalize();
   const toward = f.toward ? new THREE.Vector3(...f.toward) : PALM_NORMAL;
   return { ...f, base: new THREE.Vector3(...f.base), dir, axis: new THREE.Vector3().crossVectors(dir, toward).normalize() };
 });
 const HINGE_HALF_WIDTH = 0.0045;
+// The tapping shape: the index points, middle / ring / pinky fold into the palm (~195 deg in total), the thumb tucks.
+// A morph moves vertices in straight lines, so a fold that deep would pinch the fingers thin halfway. HandFollow is
+// therefore played through in-between shapes at 1/3 and 2/3 of the fold, added in memory next to the GLB's targets.
+const FOLD_STEPS = ['HandFollowA_', 'HandFollowB_', 'HandFollow_'];
+function addMorphTarget(mesh, name) {
+  const g = mesh.geometry, count = g.attributes.position.count;
+  for (const key of ['position', 'normal']) if (g.morphAttributes[key]) g.morphAttributes[key].push(new THREE.BufferAttribute(new Int16Array(count * 3), 3, true));
+  mesh.morphTargetDictionary[name] = mesh.morphTargetInfluences.length;
+  mesh.morphTargetInfluences.push(0);
+}
 
 function rebuildFingerCurl(mesh, side) {
   const g = mesh.geometry, d = mesh.morphTargetDictionary, P = g.attributes.position, N = g.attributes.normal;
-  const ids = [d['HandLead_' + side], d['HandFollow_' + side]];
   const hand = mesh.skeleton.bones.findIndex((b) => b.name === 'Hand_' + side);
-  if (hand < 0 || ids[0] === undefined || ids[1] === undefined) return 0;
-  const pos = ids.map((i) => g.morphAttributes.position[i]), nor = ids.map((i) => g.morphAttributes.normal && g.morphAttributes.normal[i]);
+  if (hand < 0 || d['HandLead_' + side] === undefined || d['HandFollow_' + side] === undefined) return;
+  const source = [d['HandLead_' + side], d['HandFollow_' + side]].map((k) => g.morphAttributes.position[k]);
+  const inFinger = (i) => source.some((a) => Math.abs(a.getX(i)) + Math.abs(a.getY(i)) + Math.abs(a.getZ(i)) > 1e-4);
+  let any = false; for (let i = 0; i < P.count && !any; i++) any = inFinger(i);
+  if (!any) return; // this part of the mesh has no fingers
+  for (const step of FOLD_STEPS) if (d[step + side] === undefined) addMorphTarget(mesh, step + side);
+  const shape = (name, amount, stage) => { const k = d[name + side]; return { pos: g.morphAttributes.position[k], nor: g.morphAttributes.normal && g.morphAttributes.normal[k], amount, stage }; };
+  const shapes = [shape('HandLead_', 1, 0), ...FOLD_STEPS.map((name, k) => shape(name, (k + 1) / FOLD_STEPS.length, 1))];
   const toHand = new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[hand], mesh.bindMatrix);
   const nToHand = new THREE.Matrix3().getNormalMatrix(toHand), toMesh = new THREE.Matrix3().setFromMatrix4(toHand).invert(), nToMesh = nToHand.clone().invert();
   const p = new THREE.Vector3(), q = new THREE.Vector3(), n = new THREE.Vector3(), m = new THREE.Vector3(), c = new THREE.Vector3(), flip = side === 'L' ? -1 : 1;
   const c1 = (v) => clamp(v, -1, 1); // the targets are stored as normalized int16
-  let moved = 0;
   for (let i = 0; i < P.count; i++) {
-    let was = false;
-    for (const a of pos) if (Math.abs(a.getX(i)) + Math.abs(a.getY(i)) + Math.abs(a.getZ(i)) > 1e-4) was = true;
-    if (!was) continue; // not part of a finger
+    if (!inFinger(i)) continue;
     p.fromBufferAttribute(P, i).applyMatrix4(toHand); p.x *= flip;
     let best = null, bestD = Infinity, s = 0;
     for (const f of FINGERS) {
@@ -307,25 +320,31 @@ function rebuildFingerCurl(mesh, side) {
       if (dist < bestD) { bestD = dist; best = f; s = along; }
     }
     n.fromBufferAttribute(N, i).applyMatrix3(nToHand).normalize(); n.x *= flip;
-    q.copy(p); m.copy(n);
-    for (let j = best.at.length - 1; j >= 0; j--) { // outermost joint first, so each joint carries everything beyond it
-      const w = THREE.MathUtils.smoothstep(s, best.at[j] - HINGE_HALF_WIDTH, best.at[j] + HINGE_HALF_WIDTH);
-      if (w === 0) continue;
-      c.copy(best.base).addScaledVector(best.dir, best.at[j]);
-      const angle = best.deg[j] * DEG * w;
-      q.sub(c).applyAxisAngle(best.axis, angle).add(c); m.applyAxisAngle(best.axis, angle);
+    const px = p.x, py = p.y, pz = p.z, nx = n.x, ny = n.y, nz = n.z;
+    for (const sh of shapes) {
+      if (sh.stage !== best.stage) { sh.pos.setXYZ(i, 0, 0, 0); if (sh.nor) sh.nor.setXYZ(i, 0, 0, 0); continue; }
+      q.set(px, py, pz); m.set(nx, ny, nz);
+      for (let j = best.at.length - 1; j >= 0; j--) { // outermost joint first, so each joint carries everything beyond it
+        const w = THREE.MathUtils.smoothstep(s, best.at[j] - HINGE_HALF_WIDTH, best.at[j] + HINGE_HALF_WIDTH);
+        if (w === 0) continue;
+        c.copy(best.base).addScaledVector(best.dir, best.at[j]);
+        const angle = best.deg[j] * DEG * w * sh.amount;
+        q.sub(c).applyAxisAngle(best.axis, angle).add(c); m.applyAxisAngle(best.axis, angle);
+      }
+      q.x -= px; q.y -= py; q.z -= pz; q.x *= flip; q.applyMatrix3(toMesh);
+      m.x *= flip; m.applyMatrix3(nToMesh).normalize(); n.fromBufferAttribute(N, i); m.sub(n);
+      sh.pos.setXYZ(i, q.x, q.y, q.z);
+      if (sh.nor) sh.nor.setXYZ(i, c1(m.x), c1(m.y), c1(m.z));
     }
-    q.sub(p); q.x *= flip; q.applyMatrix3(toMesh);
-    m.x *= flip; m.applyMatrix3(nToMesh).normalize(); n.fromBufferAttribute(N, i); m.sub(n);
-    for (let k = 0; k < 2; k++) {
-      const on = best.stage === k ? 1 : 0;
-      pos[k].setXYZ(i, q.x * on, q.y * on, q.z * on);
-      if (nor[k]) nor[k].setXYZ(i, c1(m.x * on), c1(m.y * on), c1(m.z * on));
-    }
-    moved++;
   }
-  return moved;
 }
+
+// Fingertip of the pointing index in Hand_R space (X mirrored for the left hand).
+const INDEX_TIP = (() => {
+  const f = FINGERS[0], tip = f.base.clone().addScaledVector(f.dir, 0.0855), c = new THREE.Vector3();
+  for (let j = f.at.length - 1; j >= 0; j--) { c.copy(f.base).addScaledVector(f.dir, f.at[j]); tip.sub(c).applyAxisAngle(f.axis, f.deg[j] * DEG).add(c); }
+  return tip;
+})();
 
 // The rig has no forearm-roll joint: turning the Elbow bone about its long axis would also turn the hinge barrel out
 // of its bracket. This adds one virtual joint per arm that carries the forearm shell and wrist cuff only. The 14 rig
@@ -467,9 +486,10 @@ export class UltronInteractiveController {
       const staged = [d.HandLead_L, d.HandLead_R, d.HandFollow_L, d.HandFollow_R];
       const isStaged = staged.some((i) => i !== undefined);
       if (!isStaged && d.HandClose_L === undefined && d.HandClose_R === undefined) return;
-      this.handMorphs.push({ inf, isStaged, staged, L: d.HandClose_L, R: d.HandClose_R });
-      if (isStaged && o.isSkinnedMesh) for (const side of ['L', 'R']) rebuildFingerCurl(o, side);
       if (!meshes++) names = Object.keys(d);
+      if (isStaged && o.isSkinnedMesh) for (const side of ['L', 'R']) rebuildFingerCurl(o, side);
+      const fold = ['L', 'R'].map((side) => FOLD_STEPS.map((name) => d[name + side]));
+      this.handMorphs.push({ inf, isStaged, staged, fold: fold.flat().every((k) => k !== undefined) ? fold : null, L: d.HandClose_L, R: d.HandClose_R });
     });
     this.hand = new Float64Array(4); // leadL, leadR, followL, followR
     this.bind.handMorphMeshes = meshes;
@@ -481,9 +501,21 @@ export class UltronInteractiveController {
     for (let i = 0; i < 4; i++) h[i] = clamp(o[LEAD_L + i], 0, 1);
     for (let k = 0; k < this.handMorphs.length; k++) {
       const m = this.handMorphs[k];
-      if (m.isStaged) { for (let i = 0; i < 4; i++) if (m.staged[i] !== undefined) m.inf[m.staged[i]] = h[i]; }
+      if (m.fold) {
+        m.inf[m.staged[0]] = h[0]; m.inf[m.staged[1]] = h[1];
+        for (let side = 0; side < 2; side++) for (let q = 0; q < 3; q++) m.inf[m.fold[side][q]] = Math.max(0, 1 - Math.abs(h[2 + side] * 3 - (q + 1)));
+      } else if (m.isStaged) { for (let i = 0; i < 4; i++) if (m.staged[i] !== undefined) m.inf[m.staged[i]] = h[i]; }
       else { if (m.L !== undefined) m.inf[m.L] = Math.max(h[0], h[2]); if (m.R !== undefined) m.inf[m.R] = Math.max(h[1], h[3]); }
     }
+  }
+
+  // World position of the tapping fingertip for a pane (its pressing arm), as of the last update().
+  fingertip(deck, target) {
+    const side = CLIPS[deck].arm, hand = this.bones['Hand_' + side];
+    if (!hand) return null;
+    hand.updateWorldMatrix(true, false);
+    target.copy(INDEX_TIP); if (side === 'L') target.x = -target.x;
+    return target.applyMatrix4(hand.matrixWorld);
   }
 
   handCloseState() {
@@ -680,7 +712,7 @@ export class UltronInteractiveController {
       const share = w / sum, W = Math.min(1, sum), arc = 4 * W * (1 - W), k = share * (W - 0.5 * arc) * a.free.x, tuck = share * arc * a.free.x;
       for (let j = 0; j < 15; j++) o[R.base + j] += (R.pose[j] * k + POSE_SIDE.tuck[j] * tuck) * (j % 3 === YAW ? R.yaw : 1);
       for (let j = 0; j < 3; j++) o[R.twist + j] += (R.pose[15] * k + POSE_SIDE.tuck[15] * tuck) * PRONATION_SPLIT[j];
-      o[R.lead] += 0.3 * share * W * a.free.x; o[R.follow] += 0.22 * share * W * a.free.x; // relaxed, half-curled fingers
+      o[R.lead] += 0.8 * share * W * a.free.x; o[R.follow] += 0.82 * share * W * a.free.x; // already pointing, fingers loosely folded
     }
     // the right hand takes the center pane; the left rests
     const freeR = Math.max(0, 1 - wR), freeL = Math.max(0, 1 - wL) * Math.max(0, 1 - a.ready[1].x);

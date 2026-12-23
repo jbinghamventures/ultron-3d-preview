@@ -209,7 +209,6 @@ function setupConsole(root) {
     panes[d] = entry;
     paneMeshes.push(mesh);
     highlight[d] = 0;
-    addCheckOverlay(d);
     addRipple(d);
     applyPaneLabel(d);
   }
@@ -252,113 +251,9 @@ function applyPaneLabel(d) {
   }, undefined, (e) => { paneLabelState.error = String(e && e.message || e); resolve(); })));
 }
 
-// ---- green checkmark completion state per pane ----------------------------------
-const CHECK_COLOR = '#3BE89B';
-const checked = { Boardroom: false, ContentFactory: false, Results: false };
-const checkAnim = {};   // deck -> { t, on }
-let allPulse = null;    // { t } confirmation pulse when all 3 are checked
-
-function makeCheckTexture() {
-  const S = 512;
-  const c = document.createElement('canvas'); c.width = S; c.height = S;
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, S, S);
-  // soft emerald completion wash across the pane
-  const wash = g.createRadialGradient(S / 2, S / 2, 30, S / 2, S / 2, S * 0.52);
-  wash.addColorStop(0, 'rgba(59,232,155,0.30)');
-  wash.addColorStop(0.7, 'rgba(59,232,155,0.12)');
-  wash.addColorStop(1, 'rgba(59,232,155,0.04)');
-  g.fillStyle = wash; g.fillRect(0, 0, S, S);
-  // sleek circular badge
-  const cx = S / 2, cy = S / 2, R = 118;
-  g.save();
-  g.shadowColor = 'rgba(59,232,155,0.95)'; g.shadowBlur = 42;
-  g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2);
-  g.fillStyle = 'rgba(6, 18, 13, 0.82)'; g.fill();
-  g.lineWidth = 9; g.strokeStyle = CHECK_COLOR; g.stroke();
-  g.restore();
-  // crisp checkmark
-  g.save();
-  g.shadowColor = 'rgba(59,232,155,0.9)'; g.shadowBlur = 18;
-  g.lineWidth = 24; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#7CFFC4';
-  g.beginPath(); g.moveTo(cx - 56, cy + 4); g.lineTo(cx - 14, cy + 46); g.lineTo(cx + 62, cy - 44); g.stroke();
-  g.restore();
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  return tex;
-}
-let checkTexture = null;
-
-function addCheckOverlay(d) {
-  const p = panes[d]; if (!p) return;
-  if (!checkTexture) checkTexture = makeCheckTexture();
-  // Pane local frame: flat in XZ, 0.30 wide (x) by 0.1875 deep (z). Overlay sits just above the smoked glass.
-  const geo = new THREE.PlaneGeometry(0.30, 0.1875);
-  const mat = new THREE.MeshBasicMaterial({
-    map: checkTexture, transparent: true, opacity: 0, depthWrite: false, toneMapped: false,
-    side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'Check_' + d;
-  mesh.rotation.x = -Math.PI / 2;
-  p.mesh.geometry.computeBoundingBox();
-  const pc = p.mesh.geometry.boundingBox.getCenter(new THREE.Vector3());
-  mesh.position.set(pc.x, pc.y + 0.0045, pc.z); // pane geometry is offset from its node origin
-  mesh.renderOrder = 5;
-  mesh.visible = false;
-  mesh.raycast = () => {};
-  p.mesh.add(mesh);
-  p.check = mesh;
-  checkAnim[d] = { t: 0, on: false };
-}
-
-function setChecked(d, on) {
-  if (!(d in checked)) return;
-  checked[d] = !!on;
-  if (checkAnim[d]) { checkAnim[d].on = !!on; checkAnim[d].t = 0; }
-  const btn = document.getElementById('deck-' + d);
-  if (btn) btn.classList.toggle('checked', !!on);
-}
-
-function resetChecks() {
-  for (const d of DECKS) setChecked(d, false);
-  allPulse = null;
-}
-
-function updateChecks(dt) {
-  const all = checked.Boardroom && checked.ContentFactory && checked.Results;
-  if (all && !allPulse) allPulse = { t: 0 };
-  if (!all) allPulse = null;
-  if (allPulse) allPulse.t += dt;
-  for (const d of DECKS) {
-    const p = panes[d]; if (!p || !p.check) continue;
-    const a = checkAnim[d];
-    a.t += dt;
-    const cur = p.check.material.opacity;
-    const target = a.on ? 1 : 0;
-    const k = 1 - Math.exp(-dt / (a.on ? 0.10 : 0.18));
-    let op = cur + (target - cur) * k;
-    // pop-in scale with slight overshoot
-    let sc = 1;
-    if (a.on) {
-      const u = Math.min(1, a.t / 0.38);
-      const c1 = 1.4, c3 = c1 + 1;
-      sc = 0.55 + 0.45 * (1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2));
-    }
-    if (allPulse && a.on) {
-      const u = allPulse.t;
-      const pulse = u < 1.2 ? Math.sin(Math.PI * Math.min(1, u / 1.2)) : 0;
-      sc *= 1 + 0.08 * pulse;
-      p.check.material.color.setRGB(1 + 0.35 * pulse, 1 + 0.35 * pulse, 1 + 0.35 * pulse);
-    } else {
-      p.check.material.color.setRGB(1, 1, 1);
-    }
-    p.check.material.opacity = op;
-    p.check.scale.set(sc, sc, 1);
-    p.check.visible = op > 0.01;
-  }
-}
+// ---- pressed-pane record (no visual): which panes have been pressed since the last reset -----------
+const pressed = { Boardroom: false, ContentFactory: false, Results: false };
+function resetChecks() { for (const d of DECKS) pressed[d] = false; }
 
 function updateHighlights(dt) {
   for (const d of DECKS) {
@@ -372,7 +267,7 @@ function updateHighlights(dt) {
   }
 }
 
-// ---- pane press reaction: depression + spring-back bounce + contact ripple -----------
+// ---- pane press reaction: depression + spring-back + blue ripple from the fingertip -----------
 const press = {};   // deck -> { t, active }
 const ripples = {}; // deck -> mesh
 const PRESS_DEPTH = 0.014; // console-local units along -Y (into the glass)
@@ -380,34 +275,106 @@ const PRESS_DEPTH = 0.014; // console-local units along -Y (into the glass)
 // pane travels with the finger instead of springing back up through it.
 const PRESS_PLUNGE = 0.045, PRESS_HOLD = 0.11, PRESS_END = 0.8;
 
+
+// Ripple: one transparent quad per pane, drawn entirely in its fragment shader. Three fine rings leave the real
+// contact point one after another; the leading one also echoes off the pane's edges (mirrored origins), so the wave
+// reverberates through the glass, with a faint shimmer trailing the front. The quad is the pane's own rectangle and
+// the shader masks it to rounded corners, so nothing can reach a neighboring pane or the bezel.
+const RIPPLE_SECONDS = 1.35;
+const RIPPLE_MATERIAL = {
+  transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending,
+  polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  vertexShader: `
+    uniform vec2 uHalf; varying vec2 vP;
+    void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }`,
+  fragmentShader: `
+    uniform vec2 uHalf, uOrigin; uniform float uTime; uniform vec3 uLine, uCore; varying vec2 vP;
+    // x: hairline, y: soft halo of a ring of radius r seen at distance d
+    vec2 ring( float d, float r, float px ) {
+      float e = abs( d - r );
+      return vec2( 1.0 - smoothstep( 0.00025, 0.00025 + 1.4 * px, e ), exp( - e * e / 0.000010 ) );
+    }
+    float radius( float t ) { return 0.34 * ( 1.0 - exp( - 2.1 * t ) ); }
+    void main() {
+      vec2 q = abs( vP ) - uHalf + 0.012;
+      float edge = length( max( q, 0.0 ) ) + min( max( q.x, q.y ), 0.0 ) - 0.012; // rounded-rectangle distance
+      float mask = 1.0 - smoothstep( -0.0035, -0.0015, edge );
+      if ( mask <= 0.0 ) discard;
+      float d = length( vP - uOrigin ), px = max( length( vec2( dFdx( d ), dFdy( d ) ) ), 1e-5 );
+      float line = 0.0, halo = 0.0;
+      for ( int i = 0; i < 3; i ++ ) {
+        float t = uTime - 0.15 * float( i ); if ( t <= 0.0 ) continue;
+        float r = radius( t ), fade = exp( - 2.3 * t ) * ( 1.0 - 0.24 * float( i ) ) * smoothstep( 0.0, 0.05, t );
+        vec2 a = ring( d, r, px ); line += a.x * fade; halo += a.y * fade;
+        if ( i > 0 ) continue;
+        for ( int k = 0; k < 4; k ++ ) { // echoes off the four edges
+          vec2 o = uOrigin;
+          if ( k == 0 ) o.x = 2.0 * uHalf.x - o.x; else if ( k == 1 ) o.x = -2.0 * uHalf.x - o.x;
+          else if ( k == 2 ) o.y = 2.0 * uHalf.y - o.y; else o.y = -2.0 * uHalf.y - o.y;
+          float dk = length( vP - o ); a = ring( dk, r, px );
+          line += a.x * fade * 0.34; halo += a.y * fade * 0.22;
+        }
+      }
+      float behind = radius( uTime ) - d; // shimmer riding just behind the leading ring
+      float shimmer = behind > 0.0 ? ( 0.5 + 0.5 * cos( behind * 420.0 ) ) * exp( - behind * 26.0 ) * exp( - 2.3 * uTime ) : 0.0;
+      float touch = exp( - d * d / 0.00006 ) * exp( - 9.0 * uTime ); // brief glint under the fingertip
+      float out_ = 1.0 - smoothstep( 0.75, 1.0, uTime / ${RIPPLE_SECONDS.toFixed(2)} );
+      vec3 c = uLine * ( line * 0.50 + halo * 0.15 + shimmer * 0.035 ) + uCore * ( line * 0.34 + touch * 0.4 );
+      gl_FragColor = vec4( c * mask * out_, 1.0 );
+      #include <colorspace_fragment>
+    }`,
+};
+const RIPPLE_LINE = new THREE.Color('#47E5FF'), RIPPLE_CORE = new THREE.Color('#EEF6FF');
+
 function addRipple(d) {
   const p = panes[d]; if (!p) return;
-  const geo = new THREE.RingGeometry(0.02, 0.03, 48);
-  const mat = new THREE.MeshBasicMaterial({ color: CHECK_COLOR, transparent: true, opacity: 0, depthWrite: false,
-    toneMapped: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-  const m = new THREE.Mesh(geo, mat);
-  m.rotation.x = -Math.PI / 2;
-  m.position.copy(p.check ? p.check.position : new THREE.Vector3()).add(new THREE.Vector3(0, 0.002, 0));
+  p.mesh.geometry.computeBoundingBox();
+  const box = p.mesh.geometry.boundingBox, w = box.max.x - box.min.x, h = box.max.z - box.min.z;
+  const mat = new THREE.ShaderMaterial({ ...RIPPLE_MATERIAL, uniforms: {
+    uHalf: { value: new THREE.Vector2(w / 2, h / 2) }, uOrigin: { value: new THREE.Vector2() }, uTime: { value: 0 },
+    uLine: { value: RIPPLE_LINE }, uCore: { value: RIPPLE_CORE },
+  } });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.name = 'Ripple_' + d;
+  m.rotation.x = -Math.PI / 2; // the pane lies flat in its local XZ plane
+  m.position.set((box.min.x + box.max.x) / 2, box.max.y + 0.0045, (box.min.z + box.max.z) / 2);
   m.renderOrder = 6;
   m.visible = false;
   m.raycast = () => {};
   p.mesh.add(m);
-  ripples[d] = m;
+  ripples[d] = { mesh: m, uniforms: mat.uniforms, t: 0, active: false, fresh: false };
+}
+const _tip = new THREE.Vector3();
+function updateRipple(d, dt) {
+  const r = ripples[d]; if (!r || !r.active) return;
+  const u = r.uniforms;
+  if (r.fresh) { // first frame after contact: the arm is posed, so read where the fingertip really is
+    r.fresh = false;
+    u.uOrigin.value.set(0, 0);
+    if (controller.fingertip(d, _tip)) {
+      r.mesh.worldToLocal(_tip);
+      const h = u.uHalf.value;
+      u.uOrigin.value.set(Math.max(-h.x, Math.min(h.x, _tip.x)), Math.max(-h.y, Math.min(h.y, _tip.y)));
+    }
+  }
+  r.t += dt;
+  u.uTime.value = r.t;
+  r.mesh.visible = r.active = r.t < RIPPLE_SECONDS;
 }
 
 const pendingImpact = {}; // deck -> true while waiting for the hand to make contact
 function onImpact(d) {
   if (!pendingImpact[d]) return; // once per press
   pendingImpact[d] = false;
-  setChecked(d, true);
+  pressed[d] = true;
   const p = panes[d]; if (!p) return;
   if (p.basePosY === undefined) p.basePosY = p.mesh.position.y;
   const pr = (press[d] ||= { t: 0, active: false }); pr.t = 0; pr.active = true;
-  if (ripples[d]) { ripples[d].userData.t = 0; ripples[d].visible = true; }
+  const rp = ripples[d]; if (rp) { rp.t = 0; rp.active = rp.fresh = true; }
   scheduleBreakdown(d);
 }
 // The pane sits only ~0.001 above the obsidian body / carbon frame surfaces, so lowering the pane alone
-// buries it under them (display + checkmark vanish). Move the console shell down by the same offset so the
+// buries it under them (the display vanishes). Move the console shell down by the same offset so the
 // pressed pane stays visible and the whole deck reads as depressing under the hand.
 const shellNodes = [];
 let sharedDip = 0;
@@ -436,15 +403,7 @@ function updatePress(dt) {
       p.pressOffset = off;
     }
     sharedDip = Math.min(sharedDip, (pr && pr.active) ? (p.pressOffset || 0) : 0);
-    const rp = ripples[d];
-    if (rp && rp.visible) {
-      rp.userData.t = (rp.userData.t || 0) + dt;
-      const u = Math.min(1, rp.userData.t / 0.45);
-      const r = 1 + u * 3.2;
-      rp.scale.set(r, r, 1);
-      rp.material.opacity = 0.85 * (1 - u);
-      if (u >= 1) rp.visible = false;
-    }
+    updateRipple(d, dt);
   }
   for (const s of shellNodes) s.m.position.y = s.base + sharedDip;
 }
@@ -486,7 +445,7 @@ const BREAKDOWN = {
     ],
   },
 };
-const BREAKDOWN_DELAY_MS = 320; // after the hand impact (checkmark + dip + ripple)
+const BREAKDOWN_DELAY_MS = 480; // after the hand impact: the ripple crosses the pane first, then the card opens
 const bdEl = document.getElementById('breakdown');
 const bdBody = document.getElementById('bd-body');
 let bdDeck = null, bdTimer = null;
@@ -558,7 +517,7 @@ function renderHud(extra) {
 }
 
 // Compile every shader, upload every texture and do the one-off CPU bounds pass behind the loader, so the first
-// click, checkmark, ripple or hover never pays for it mid-animation.
+// click, ripple or hover never pays for it mid-animation.
 async function prewarm() {
   await Promise.all([envPromise, ...labelPromises]);
   ultronBox.setFromObject(modelRoot);
@@ -567,8 +526,8 @@ async function prewarm() {
     for (const v of Object.values(o.material)) if (v && v.isTexture) renderer.initTexture(v);
   });
   const fx = [];
-  for (const d of DECKS) if (panes[d]) fx.push(panes[d].check, ripples[d]);
-  for (const m of fx) m.visible = true; // opacity 0
+  for (const d of DECKS) if (ripples[d]) fx.push(ripples[d].mesh);
+  for (const m of fx) m.visible = true; // behind the loader
   try { await renderer.compileAsync(scene, camera); } catch (_) { /* compiled on first render instead */ }
   controller.update(1 / 60);
   renderer.render(scene, camera);
@@ -640,13 +599,14 @@ async function boot() {
     setMode,
     triggerDeck,
     highlight: () => ({ ...highlight }),
-    checked: () => ({ ...checked }),
+    checked: () => ({ ...pressed }), // panes pressed since the last reset (there is no checkmark any more)
     resetChecks,
     consoleDrop: () => CONSOLE_DROP_Y,
     handClose: () => controller.handCloseState(),
     consoleTiltDeg: () => { const r = consoleRoot && (consoleRoot.getObjectByName('Flash_Glass_Console_Root') || consoleRoot); if (!r) return null; const p = panes.Boardroom; const n = new THREE.Vector3(0, 1, 0).transformDirection(p.mesh.matrixWorld); return +(Math.acos(n.y) * 180 / Math.PI).toFixed(1); },
-    stepFx: (dt) => { updateHighlights(dt); updateChecks(dt); updatePress(dt); },
-    checkOpacity: (d) => (panes[d] && panes[d].check ? panes[d].check.material.opacity : null),
+    stepFx: (dt) => { updateHighlights(dt); updatePress(dt); },
+    checkOpacity: () => 0, // kept for older audit scripts
+    ripple: (d) => { const r = ripples[d], o = r && r.uniforms.uOrigin.value, h = r && r.uniforms.uHalf.value; return r ? { active: r.active, t: r.t, origin: [o.x / (2 * h.x) + 0.5, 0.5 - o.y / (2 * h.y)] } : null; },
     envReady: () => envReady,
     boneWorld: (n) => { const b = controller.bones[n]; if (!b) return null; const v = new THREE.Vector3(); b.getWorldPosition(v); return v.toArray(); },
     pressOffset: (d) => (panes[d] ? (panes[d].pressOffset || 0) : null),
@@ -695,7 +655,7 @@ function triggerDeck(d) {
   // buttons, postMessage) are ignored, not queued.
   if (!controller || !controller.triggerDeck(d)) return false;
   closeBreakdown(); // the previous pane's card steps aside so this press is visible; its own card opens after contact
-  pendingImpact[d] = true; // checkmark + pane dip fire on the 'impact' event (hand contact)
+  pendingImpact[d] = true; // ripple + pane dip fire on the 'impact' event (hand contact)
   // safety: if no impact event arrives, apply the completion state anyway
   clearTimeout(impactTimer);
   impactTimer = setTimeout(() => { if (pendingImpact[d]) onImpact(d); }, 3000);
@@ -826,7 +786,7 @@ function loop(now) {
   if (!window.__FREEZE_SIM__) {
     applyPointer();
     controller.update(dt);
-    updateHighlights(dt); updateChecks(dt); updatePress(dt);
+    updateHighlights(dt); updatePress(dt);
   }
   frames++; fpsT += raw;
   if (fpsT > 0.5) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }

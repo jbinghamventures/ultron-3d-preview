@@ -8,7 +8,7 @@
 <title>Flash — Your business on autopilot</title>
 <style>
   @font-face { font-family:"Krona One"; src:url("./assets/fonts/KronaOne-Regular.ttf") format("truetype"); font-display:swap; }
-  :root { color-scheme:light; --ink:#0c0f16; --muted:#4b5565; --blue:#3b82f6; }
+  :root { color-scheme:light; --ink:#0c0f16; --muted:#4b5565; --blue:#47e5ff; }
   * { box-sizing:border-box; }
   html, body { margin:0; background:#fff; color:var(--ink); }
   body { min-height:100svh; display:flex; flex-direction:column; overflow-x:clip; font:16px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing:antialiased; }
@@ -18,10 +18,10 @@
   .copy { padding:clamp(24px, 5svh, 48px) 24px 0; text-align:center; }
   h1 { margin:0; font:400 clamp(26px, 4vw, 52px)/1.14 "Krona One", Inter, sans-serif; letter-spacing:-.035em; text-wrap:balance; }
   .sub { margin:18px auto 0; max-width:72ch; color:var(--muted); font-size:clamp(15px, 1.2vw, 17px); text-wrap:balance; }
-  .watch { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:46px; margin-top:24px; padding:0 24px 0 20px; border:1px solid rgba(255,255,255,.10); border-radius:999px; background:#0c0f16; color:#f8fafc; font:inherit; font-size:15px; font-weight:600; line-height:1; cursor:pointer; box-shadow:0 0 0 1px rgba(59,130,246,.28); transition:background .2s, box-shadow .2s; }
-  .watch:hover { background:#161b26; box-shadow:0 0 0 3px rgba(59,130,246,.30); }
-  .watch svg { width:14px; height:14px; fill:#93c5fd; }
-  :focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
+  .watch { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:46px; margin-top:24px; padding:0 24px 0 20px; border:1px solid rgba(255,255,255,.10); border-radius:999px; background:#0c0f16; color:#f8fafc; font:inherit; font-size:15px; font-weight:600; line-height:1; cursor:pointer; box-shadow:0 0 0 1px rgba(71,229,255,.34); transition:background .2s, box-shadow .2s; }
+  .watch:hover { background:#161b26; box-shadow:0 0 0 3px rgba(71,229,255,.42); }
+  .watch svg { width:14px; height:14px; fill:var(--blue); }
+  :focus-visible { outline:2px solid var(--ink); outline-offset:4px; box-shadow:0 0 0 4px var(--blue) !important; } /* the ink ring keeps focus visible on white */
   .ultron { flex:1; display:block; width:100%; min-height:460px; border:0; background:transparent; }
 
   /* Film: one smoked-glass frame with a separate Close pill below it, centered together over the frosted hero */
@@ -29,11 +29,11 @@
   .film[open] { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--gap); animation:fade .24s ease; }
   .film::backdrop { background:transparent; }
   .frame, .close { flex:none; border:1px solid rgba(255,255,255,.18); background:linear-gradient(160deg, rgba(18,22,31,.80), rgba(8,10,15,.86)); backdrop-filter:blur(22px) saturate(140%); -webkit-backdrop-filter:blur(22px) saturate(140%); }
-  .frame { width:min(1120px, 100%, calc((100svh - 2 * var(--pad) - var(--gap) - var(--close) - 2 * var(--inset)) * 16 / 9)); padding:var(--inset); border-radius:20px; box-shadow:inset 0 1px 0 rgba(191,219,254,.28), 0 0 0 1px rgba(12,15,22,.55), 0 0 64px rgba(59,130,246,.20), 0 24px 64px rgba(12,15,22,.24); }
+  .frame { width:min(1120px, 100%, calc((100svh - 2 * var(--pad) - var(--gap) - var(--close) - 2 * var(--inset)) * 16 / 9)); padding:var(--inset); border-radius:20px; box-shadow:inset 0 1px 0 rgba(238,246,255,.28), 0 0 0 1px rgba(12,15,22,.55), 0 0 64px rgba(71,229,255,.16), 0 24px 64px rgba(12,15,22,.24); }
   .frame video { display:block; width:100%; aspect-ratio:16 / 9; border-radius:12px; background:#05070b; }
-  .close { display:inline-flex; align-items:center; justify-content:center; gap:10px; height:var(--close); padding:0 24px 0 20px; border-radius:999px; color:#f8fafc; font:inherit; font-size:15px; font-weight:600; line-height:1; cursor:pointer; box-shadow:inset 0 1px 0 rgba(191,219,254,.22), 0 0 0 1px rgba(12,15,22,.55), 0 8px 28px rgba(59,130,246,.16); transition:box-shadow .2s; }
-  .close:hover { box-shadow:inset 0 1px 0 rgba(191,219,254,.30), 0 0 0 3px rgba(59,130,246,.35), 0 8px 28px rgba(59,130,246,.20); }
-  .close svg { width:11px; height:11px; fill:none; stroke:#93c5fd; stroke-width:1.8; stroke-linecap:round; }
+  .close { display:inline-flex; align-items:center; justify-content:center; gap:10px; height:var(--close); padding:0 24px 0 20px; border-radius:999px; color:#f8fafc; font:inherit; font-size:15px; font-weight:600; line-height:1; cursor:pointer; box-shadow:inset 0 1px 0 rgba(238,246,255,.22), 0 0 0 1px rgba(12,15,22,.55), 0 8px 28px rgba(71,229,255,.14); transition:box-shadow .2s; }
+  .close:hover { box-shadow:inset 0 1px 0 rgba(238,246,255,.30), 0 0 0 3px rgba(71,229,255,.42), 0 8px 28px rgba(71,229,255,.18); }
+  .close svg { width:11px; height:11px; fill:none; stroke:var(--blue); stroke-width:1.8; stroke-linecap:round; }
   @keyframes fade { from { opacity:0; } }
   @media (max-width:600px) {
     header { padding-top:24px; }
