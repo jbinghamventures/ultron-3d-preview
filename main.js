@@ -20,7 +20,10 @@ const canvas = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.get('capture') === '1' }); // zero-copy swaps by default; ?capture=1 only for screenshot scripts
 const MAX_PIXEL_RATIO = 2;
 let pixelRatioCap = MAX_PIXEL_RATIO; // the frame governor may lower this to 1.5 on sustained slow frames
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap));
+// Standard (1x) displays render at 2x and are scaled down by the browser: calms the carbon weave and sharpens edges.
+let superSample = 2;
+const targetPixelRatio = () => Math.min(Math.max(window.devicePixelRatio || 1, superSample), pixelRatioCap);
+renderer.setPixelRatio(targetPixelRatio());
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -51,6 +54,48 @@ const rim = new THREE.DirectionalLight(0xdfe9ff, 1.6); rim.position.set(-3, 2.5,
 const rimR = new THREE.DirectionalLight(0xdfe9ff, 1.1); rimR.position.set(3, 2.0, -3); scene.add(rimR);
 const fill = new THREE.DirectionalLight(0xffffff, 0.08); fill.position.set(-2, 0.5, 3); scene.add(fill);
 
+// Ultron on the white page is lit like a black product on a white sweep: his own studio of large softboxes, so every
+// highlight is a long, clean strip set inside the silhouette, and black "flags" everywhere else, so edges stay black
+// against #FFFFFF instead of fading to grey. Only his materials reflect it; the console keeps the lighting above.
+// Each softbox: azimuth, elevation (degrees; 0,0 = the viewer), width, height (degrees), brightness, color, edge softness.
+const STUDIO = [
+  [-80, 14, 20, 100, 9.0, '#eef6ff', 0.8],  // side strips: separate head, torso and arm panels
+  [80, 14, 20, 100, 9.0, '#eef6ff', 0.8],
+  [0, 82, 60, 30, 5.0, '#ffffff', 0.9],     // overhead: crown and shoulders
+  [24, 34, 60, 44, 1.1, '#f4f8ff', 1.0],    // soft key and fill: chest form and the carbon weave
+  [-30, 5, 60, 60, 0.45, '#eef6ff', 1.0],
+];
+const STUDIO_FINISH = { // per material: how strongly it reflects the studio
+  Armor_CarbonFiber: { envMapIntensity: 1.0, normal: 0.8 },
+  Head_Glass: { envMapIntensity: 0.5 },     // calm visor, so the LED eyes stay the brightest thing on the face
+  Hardware_DarkMetal: { envMapIntensity: 1.9 },
+  Ear_Cup: { envMapIntensity: 1.3 },
+};
+function buildStudioEnvironment() {
+  const studio = new THREE.Scene(), plane = new THREE.PlaneGeometry(1, 1), D = 5, rad = THREE.MathUtils.degToRad;
+  studio.background = new THREE.Color(0x000000);
+  for (const [az, el, w, h, power, color, soft] of STUDIO) {
+    const m = new THREE.Mesh(plane, new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { c: { value: new THREE.Color(color).multiplyScalar(power) }, soft: { value: soft } },
+      vertexShader: 'varying vec2 p; void main() { p = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+      fragmentShader: 'uniform vec3 c; uniform float soft; varying vec2 p; void main() { vec2 a = 1.0 - smoothstep( vec2( 1.0 - soft ), vec2( 1.0 ), abs( p ) ); gl_FragColor = vec4( c * a.x * a.y, 1.0 ); }',
+    }));
+    m.position.setFromSphericalCoords(D, rad(90 - el), rad(az));
+    m.scale.set(2 * D * Math.tan(rad(w / 2)), 2 * D * Math.tan(rad(h / 2)), 1);
+    m.lookAt(0, 0, 0);
+    studio.add(m);
+  }
+  const gen = new THREE.PMREMGenerator(renderer), texture = gen.fromScene(studio, 0, 0.1, 20).texture;
+  gen.dispose(); plane.dispose(); for (const m of studio.children) m.material.dispose();
+  return texture;
+}
+// The directional lights are points: on a clearcoat they show up as pin-prick dots. In the studio Ultron skips them.
+const SOFT_LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0');
+function softLightsOnly(sh) {
+  if (TRANSPARENT) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', SOFT_LIGHTS);
+}
+
 const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 50);
 
 // Framing presets. halfH / halfW are the half-extents (world units, model is 1 unit tall) that must fit.
@@ -80,7 +125,7 @@ function refreshCanvasRect() {
 }
 function resize() {
   refreshCanvasRect();
-  const pr = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
+  const pr = targetPixelRatio();
   if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
   if (canvas.width !== Math.floor(view.w * pr) || canvas.height !== Math.floor(view.h * pr)) renderer.setSize(view.w, view.h, false);
   frameCamera();
@@ -152,6 +197,7 @@ function applyUltronAnisotropy(root) {
 // plus a soft halo on the visor, gathered from the same LED map (no post-processing pass, no extra draw call).
 function applyLedGlow(m) {
   m.onBeforeCompile = (sh) => {
+    softLightsOnly(sh);
     sh.uniforms.uLed = { value: new THREE.Color(LED_EYE_COLOR) };
     sh.fragmentShader = 'uniform vec3 uLed;\n' + sh.fragmentShader
       .replace('#include <emissivemap_fragment>', `
@@ -174,6 +220,7 @@ function applyLedGlow(m) {
 // white page. Roll off only the hottest reflections of the dark metal; everything below the knee is untouched.
 function applyMetalRolloff(m) {
   m.onBeforeCompile = (sh) => {
+    softLightsOnly(sh);
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
       float hot = max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) );
       if ( hot > 0.10 ) outgoingLight *= ( 0.10 + 0.16 * ( 1.0 - exp( ( 0.10 - hot ) / 0.16 ) ) ) / hot;
@@ -181,9 +228,16 @@ function applyMetalRolloff(m) {
   };
 }
 function applyMaterialFinish(root) {
+  const studio = TRANSPARENT ? buildStudioEnvironment() : null;
   root.traverse((o) => {
     const m = o.isMesh && o.material;
     if (!m) return;
+    const finish = studio && STUDIO_FINISH[m.name];
+    if (finish) {
+      m.envMap = studio; m.envMapIntensity = finish.envMapIntensity;
+      if (finish.normal && m.normalScale) m.normalScale.multiplyScalar(finish.normal); // slightly calmer weave relief
+      m.onBeforeCompile = softLightsOnly; // extended below for the visor and the metal
+    }
     if (m.name === 'Head_Glass' && m.emissiveMap) applyLedGlow(m);
     if (m.name === 'Hardware_DarkMetal') applyMetalRolloff(m);
   });
@@ -762,7 +816,8 @@ function governResolution(raw) {
   slowFrames = raw > 0.0215 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
   if (slowFrames < 90) return;
   slowFrames = 0;
-  if (Math.min(window.devicePixelRatio || 1, pixelRatioCap) > 1.5) { pixelRatioCap = Math.max(1.5, pixelRatioCap - 0.25); resize(); }
+  if (superSample > 1 && targetPixelRatio() > (window.devicePixelRatio || 1)) { superSample = Math.max(1, superSample - 0.5); resize(); } // extra smoothing goes first
+  else if (targetPixelRatio() > 1.5) { pixelRatioCap = Math.max(1.5, pixelRatioCap - 0.25); resize(); }
 }
 
 function updateHudLive(now) { // HUD text at 4 Hz, never in embed mode

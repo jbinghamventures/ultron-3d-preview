@@ -77,9 +77,13 @@ export const CONFIG = {
     enabled: true,
     omegaFollow: 7.5, omegaReturn: 4.5,
     omegaWeight: 5.0,
-    omegaReady: 8,
+    omegaReady: 8,             // shoulder of the hover reach; every joint further out trails the one before it:
+    followThrough: 0.034,      // seconds of lag per joint (shoulder, upper arm, elbow, wrist, hand, fingers)
+    poise: { down: [0.14, 0.42], back: [0.70, 1.36] }, // seconds into a press: hover hand -> press, press -> hover hand
+    handoverDelay: 0.22,       // seconds the arriving hand lets the leaving one go first when the reach changes arms
+    hoverGrace: 0.16,          // seconds a pane stays hovered while the cursor crosses the gap to the next one
     omegaSuppress: 17, omegaResume: 5,
-    idleSeconds: 3.0,          // cursor still for this long: ease back to rest
+    idleSeconds: 3.0,          // cursor still for this long away from the panes: ease back to rest
     handoff: 0.18,             // crossfade band around center between right and left arm
     hoverAim: { Boardroom: [-0.62, -0.62], ContentFactory: [-0.05, -0.62], Results: [0.62, -0.62] },
     // Lifted, pointing pose (degrees, character space)
@@ -92,7 +96,7 @@ export const CONFIG = {
   },
   clamps: {
     // Generic safety clamps for the arm chain (degrees, per axis offset).
-    Shoulder: 14, UpperArm: 48, Elbow: 75, Wrist: 45, Hand: 40, Torso: 5, Root: 2,
+    Shoulder: 14, UpperArm: 48, Elbow: 95, Wrist: 45, Hand: 40, Torso: 5, Root: 2,
     twist: 125,
   },
 };
@@ -147,14 +151,13 @@ function makeClip({ duration, tracks, morphs, ...meta }) {
 // ---- Human-like pane press ----------------------------------------------------------------------
 // Joint poses were solved against the real hand mesh and the tilted console: palm down, tipped toward the
 // glass, index pointing, the other fingers folded; the index fingertip is the only thing that touches it.
-//   ready  waiting over the console's back edge while a pane is hovered
+//   (the relaxed hand of a hovered pane is separate, see HOVER_SIDE / HOVER_CENTER)
 //   tuck   elbow drawn back so the hand rises (and later drops) behind the console, never through it
 //   via    over that edge, palm rolling down          hover  poised just above the pane
 //   touch  index fingertip meets the glass (impact)   push   follows the pane down as it dips
 //   lift   soft lift-off                              back   clears the edge again while the palm unwinds
 // Each row: [Shoulder pitch,yaw,roll, UpperArm p,y,r, Elbow p,y,r, Wrist p,y,r, Hand p,y,r, pronation] for the RIGHT arm.
 const POSE_SIDE = {
-  ready: [-3, 1.8, -9.2,  18.2, 6.5, 5.7,  21.3, 2, -0.6,  -1.4, -18, 27.6,  15.8, -5.7, 7,  137.7],
   tuck:  [-7.9, -9.8, 9.1,  25.1, 3.7, 5.9,  19.3, -1.9, -18.2,  -30.9, -1.3, 9.2,  -16.7, 6.4, 1.2,  62.9],
   via:   [-2.2, -4.5, 4.4,  39, 3.8, -1.2,  0.2, 2, -4.8,  -36.7, -6.5, -1.5,  -21.7, 0.9, 10.7,  116.4],
   hover: [4.4, 2.3, -0.3,  32.5, -2.2, -5.8,  -3, 3.5, -1.1,  -23.2, 0.6, -2.4,  -22.9, -0.7, 0.4,  147.6],
@@ -164,7 +167,6 @@ const POSE_SIDE = {
   back:  [-0.9, 0.3, 3.7,  16.5, -10.6, 0.5,  31.3, 8.8, -2.5,  -32, -3.6, 1.7,  2, 1.9, -2.5,  135.3],
 };
 const POSE_CENTER = {
-  ready: [4, -7.6, -5.2,  30.8, 20.7, 1.6,  0.4, 19.8, -2.5,  -7.6, -14.1, 27.9,  12.4, -5.9, 19,  130.5],
   tuck:  [-8.6, -8.9, -3.5,  23.6, 15.4, 22.4,  8, 4.6, -8.8,  -0.1, 4.5, 17.8,  -20.3, 6.8, -0.9,  100.4],
   via:   [-2.4, -3, -6.1,  30.1, 19.3, 5.3,  15.4, 9.5, -9,  -33.9, -18.2, 27.4,  7.2, -3.1, 5.8,  127],
   hover: [2.1, 3.6, -11.5,  32.2, 2.6, -12.9,  0.7, 13.6, -9.8,  -17.5, -7.2, -1.2,  -29, -5.2, 11.6,  158.1],
@@ -181,12 +183,29 @@ const ARM_BONES = ['Shoulder', 'UpperArm', 'Elbow', 'Wrist', 'Hand'];
 const ARM_LAG = [-0.02, -0.012, 0, 0.018, 0.03];
 const PRESS = { rise: 0.15, via: 0.28, hover: 0.39, touch: 0.48, push: 0.525, hold: 0.59, lift: 0.78, back: 1.02, drop: 1.22, end: 1.54 };
 
-// Hovering a pane: the hand waits, poised above the console's edge, one short reach away from that pane.
+// ---- Hovering a pane --------------------------------------------------------------------------------
+// A relaxed hand resting in the air ~5 cm (robot scale) above the hovered pane: palm down, wrist nearly straight, fingers
+// softly curled with the index a little longer. Solved on the real rig so the index fingertip and the palm are both over
+// the pane itself: side = u 0.56, center = u 0.58 of its width, a third of the way down. Same row layout as above.
+const HOVER_SIDE = [-1.1, -0.4, 1.2,  24.7, 1.6, -0.8,  1, 10, -0.4,  3.1, 7.7, -3.3,  -0.1, 7.5, -5.5,  125.7];
+const HOVER_CENTER = [1.3, 5, -7.2,  24.9, 3.2, -16.2,  2.5, 18, -6.7,  -1.1, -0.7, -2.5,  -8.4, -5.2, -0.7,  142.3];
+// The point each reach passes through halfway between rest and hover: the elbow stays by the body and
+// bends, so the hand lifts straight up over the console's back edge. Solved with the real joint lag so that no hand vertex
+// comes closer than ~0.014 to the console, on the way in or out.
+const RISE_SIDE = [1.8, 0.7, 0.2,  -1.6, -5.9, 1.7,  49.5, 7.1, 2.1,  -22, -17.2, 2.2,  -1.4, 2.1, -6.2,  122.4];
+const RISE_CENTER = [0.8, 4.9, 4,  -24, -3.6, -8.4,  73.2, 9.6, -3.4,  -14.5, -12.1, 2.2,  -21, -9.1, -1.7,  115.3];
+const HOVER_FINGERS = { lead: 0.3, follow: 0.5 };
+// torso: [pitch, yaw], the chest turns and leans into the reach.
+const RIGHT = { base: B.Shoulder_R, yaw: 1, twist: TWIST + 3, lead: LEAD_R, follow: FOLLOW_R };
+const LEFT = { base: B.Shoulder_L, yaw: -1, twist: TWIST, lead: LEAD_L, follow: FOLLOW_L };
 const READY = [
-  { deck: 'Boardroom', base: B.Shoulder_R, yaw: 1, pose: POSE_SIDE.ready, twist: TWIST + 3, lead: LEAD_R, follow: FOLLOW_R },
-  { deck: 'ContentFactory', base: B.Shoulder_R, yaw: 1, pose: POSE_CENTER.ready, twist: TWIST + 3, lead: LEAD_R, follow: FOLLOW_R },
-  { deck: 'Results', base: B.Shoulder_L, yaw: -1, pose: POSE_SIDE.ready, twist: TWIST, lead: LEAD_L, follow: FOLLOW_L },
+  { deck: 'Boardroom', pose: HOVER_SIDE, rise: RISE_SIDE, torso: [0.8, -1.2], ...RIGHT },
+  { deck: 'ContentFactory', pose: HOVER_CENTER, rise: RISE_CENTER, torso: [2, 4.6], ...RIGHT },
+  { deck: 'Results', pose: HOVER_SIDE, rise: RISE_SIDE, torso: [0.8, 1.2], ...LEFT },
 ];
+// Halfway between two panes on the same arm the forearm lifts and the hand hangs a touch, like a hand moving over keys.
+const GLIDE = [0, 0, 0,  0, 0, 0,  7, 0, 0,  3, 0, 0,  2, 0, 0];
+const JOINTS = 6; // shoulder, upper arm, elbow, wrist, hand, fingers
 
 function pressClip(side, pose, extra = {}) {
   const P = PRESS, tracks = { ...extra };
@@ -419,13 +438,22 @@ export class UltronInteractiveController {
       wR: new Spring(A.omegaWeight), wL: new Spring(A.omegaWeight),
       free: new Spring(A.omegaResume),             // 1 = tracking owns the arms, 0 = a press owns them
       ready: READY.map(() => new Spring(A.omegaReady)),
-      hover: null, lastMove: -10, lx: 0, ly: 0,
+      chain: READY.map(() => new Float64Array(JOINTS)), // hover weight as it travels from shoulder to fingers
+      poise: 1, poise0: 1,                         // 1 = the hover pose owns the pressing arm, 0 = the press does
+      holdR: 0, holdL: 0,                          // resulting share of each arm that belongs to the hover pose
+      hover: null, want: null, lostAt: 0, switchAt: -10, lastMove: -10, lx: 0, ly: 0,
     };
     this.arm.free.x = 1;
   }
 
   // Hovered pane (or null). While hovering a pane the tracking arm aims at that pane.
-  setHoverDeck(d) { this.arm.hover = DECKS.includes(d) ? d : null; }
+  // Leaving a pane takes effect after a short grace, so the bezel between two panes does not make the hand flinch.
+  setHoverDeck(d) {
+    const a = this.arm, next = DECKS.includes(d) ? d : null;
+    if (next && a.hover && (next === 'Results') !== (a.hover === 'Results')) a.switchAt = this.time;
+    if (next) a.hover = next; else if (a.want) a.lostAt = this.time;
+    a.want = next;
+  }
 
   on(evt, fn) { (this.listeners[evt] ||= []).push(fn); }
   _emit(evt, data) { const l = this.listeners[evt]; if (l) for (let i = 0; i < l.length; i++) l[i](data); }
@@ -554,7 +582,7 @@ export class UltronInteractiveController {
     if (Math.abs(nx - (this._pnx ?? 9)) > 0.002 || Math.abs(ny - (this._pny ?? 9)) > 0.002) this.arm.lastMove = this.time;
     this._pnx = nx; this._pny = ny;
   }
-  pointerLeave() { this.look.inside = false; this.arm.hover = null; }
+  pointerLeave() { this.look.inside = false; this.arm.hover = this.arm.want = null; }
   setLookEnabled(v) { this.look.enabled = !!v; }
   setIdleEnabled(v) { this.idleEnabled = !!v; }
   setReducedMotion(v) { this.reducedMotion = !!v; }
@@ -587,6 +615,7 @@ export class UltronInteractiveController {
       for (let i = 0; i < N_CH; i++) { this.inP[i] = this.clipNow[i]; this.inV[i] = (this.clipNow[i] - this.clipPrev[i]) / this.lastDt; }
       this.inT = 0;
     }
+    this.arm.poise0 = this.arm.poise;
     this.active = { name, t: 0, clip: CLIPS[name], impacted: false };
     this._emit('state', name);
   }
@@ -602,6 +631,13 @@ export class UltronInteractiveController {
     const handBack = !deck || this.active.t > this.active.clip.resumeAt; // tracking resumes during the soft release
     free.omega = handBack ? A.omegaResume : A.omegaSuppress;
     free.step(handBack ? 1 : 0, dt);
+
+    // The poised hand hands over to the press on the way down, and takes over again after lift-off.
+    if (!deck) this.arm.poise = 1;
+    else {
+      const t = this.active.t + dt, P = A.poise, S = THREE.MathUtils.smoothstep;
+      this.arm.poise = t < P.back[0] ? this.arm.poise0 * (1 - S(t, P.down[0], P.down[1])) : S(t, P.back[0], P.back[1]);
+    }
 
     this._idle(o, dt);
     this._gaze(o, dt, deck);
@@ -693,29 +729,44 @@ export class UltronInteractiveController {
   // 3) The arm on the cursor's side lifts and aims at it (or at the hovered pane).
   _armTrack(o, dt) {
     const A = CONFIG.armTrack, a = this.arm;
-    const on = A.enabled && this.look.enabled && !this.reducedMotion && this.look.inside && (this.time - a.lastMove) <= A.idleSeconds;
+    if (a.hover && !a.want && this.time - a.lostAt > A.hoverGrace) a.hover = null;
+    // Over a pane the hand stays poised for as long as the cursor does; elsewhere it rests once the cursor is still.
+    const on = A.enabled && this.look.enabled && !this.reducedMotion && this.look.inside && (a.hover !== null || this.time - a.lastMove <= A.idleSeconds);
     let tx = 0, ty = 0;
     if (on) { const aim = a.hover ? A.hoverAim[a.hover] : null; tx = aim ? aim[0] : this.look.x; ty = aim ? aim[1] : this.look.y; }
     a.px.omega = a.py.omega = on ? A.omegaFollow : A.omegaReturn;
     const x = a.lx = a.px.step(tx, dt), y = a.ly = a.py.step(ty, dt);
     const u = clamp((A.handoff - x) / (2 * A.handoff), 0, 1), right = u * u * (3 - 2 * u); // smooth crossfade across the center
-    // Hover poses. Weight per arm runs 0..1; in between, the arm passes through the tuck so the hand rises and drops
-    // clear of the console's edge instead of cutting straight through it.
-    let wR = 0, wL = 0;
+    // Hover poses. Each joint has its own weight per pane, trailing its parent, so a reach flows out of the shoulder and
+    // the hand follows through. The weights of all panes run through identical filters: moving between two panes on the
+    // same arm is a clean crossfade (sum stays 1). Coming from or going to rest (sum 0..1) the arm follows a curve
+    // through its rise pose, so the hand clears the console's edge instead of cutting straight through it.
+    // While one hand presses, the other one waits for it before reaching for a newly hovered pane.
+    const lag = 1 - Math.exp(-dt / A.followThrough), press = this.busy ? this.active.clip : null, waiting = press !== null && this.active.t < press.resumeAt;
+    const reach = on && (this.time - a.switchAt >= A.handoverDelay || press !== null);
+    const fR = press && press.arm === 'R' ? a.poise : 1, fL = press && press.arm === 'L' ? a.poise : 1;
     for (let i = 0; i < READY.length; i++) {
-      const w = Math.max(0, a.ready[i].step(on && a.hover === READY[i].deck ? 1 : 0, dt));
-      if (READY[i].base === B.Shoulder_R) wR += w; else wL += w;
+      const c = a.chain[i]; let w = a.ready[i].step(reach && a.hover === READY[i].deck && !(waiting && press.arm !== (i < 2 ? 'R' : 'L')) ? 1 : 0, dt);
+      for (let j = 0; j < JOINTS; j++) w = c[j] += (w - c[j]) * lag;
     }
+    const [c0, c1, c2] = a.chain;
     for (let i = 0; i < READY.length; i++) {
-      const R = READY[i], w = Math.max(0, a.ready[i].x), sum = R.base === B.Shoulder_R ? wR : wL;
-      if (w * a.free.x < 0.0005) continue;
-      const share = w / sum, W = Math.min(1, sum), arc = 4 * W * (1 - W), k = share * (W - 0.5 * arc) * a.free.x, tuck = share * arc * a.free.x;
-      for (let j = 0; j < 15; j++) o[R.base + j] += (R.pose[j] * k + POSE_SIDE.tuck[j] * tuck) * (j % 3 === YAW ? R.yaw : 1);
-      for (let j = 0; j < 3; j++) o[R.twist + j] += (R.pose[15] * k + POSE_SIDE.tuck[15] * tuck) * PRONATION_SPLIT[j];
-      o[R.lead] += 0.8 * share * W * a.free.x; o[R.follow] += 0.82 * share * W * a.free.x; // already pointing, fingers loosely folded
+      const R = READY[i], c = a.chain[i], right = i < 2, f = right ? fR : fL;
+      if (c[0] < 0.0005 && c[JOINTS - 1] < 0.0005) continue;
+      for (let j = 0; j < 5; j++) {
+        const sum = right ? c0[j] + c1[j] : c2[j]; if (sum < 1e-6) continue;
+        const share = c[j] / sum, W = Math.min(1, sum), E = W * W * (3 - 2 * W), k = share * E * (2 * E - 1) * f, rise = share * 4 * E * (1 - E) * f;
+        const glide = i === 0 ? 4 * c0[j] * c1[j] * f : 0;
+        for (let q = j * 3; q < j * 3 + 3; q++) o[R.base + q] += (R.pose[q] * k + R.rise[q] * rise) * (q % 3 === YAW ? R.yaw : 1) + GLIDE[q] * glide;
+        if (j >= 2) o[R.twist + j - 2] += (R.pose[15] * k + R.rise[15] * rise) * PRONATION_SPLIT[j - 2];
+      }
+      o[R.lead] += HOVER_FINGERS.lead * c[5] * f; o[R.follow] += HOVER_FINGERS.follow * c[5] * f;
+      o[B.Torso + PITCH] += R.torso[0] * c[1] * f; o[B.Torso + YAW] += R.torso[1] * c[1] * f;
     }
+    const wR = Math.min(1, c0[1] + c1[1]), wL = Math.min(1, c2[1]);
+    a.holdR = wR * fR; a.holdL = wL * fL;
     // the right hand takes the center pane; the left rests
-    const freeR = Math.max(0, 1 - wR), freeL = Math.max(0, 1 - wL) * Math.max(0, 1 - a.ready[1].x);
+    const freeR = Math.max(0, 1 - wR), freeL = Math.max(0, 1 - wL) * Math.max(0, 1 - c1[1]);
     this._armPose(o, B.Shoulder_R, a.wR.step(on ? right : 0, dt) * freeR * a.free.x, -x, y, 1);
     this._armPose(o, B.Shoulder_L, a.wL.step(on ? 1 - right : 0, dt) * freeL * a.free.x, x, y, -1);
   }
@@ -742,8 +793,9 @@ export class UltronInteractiveController {
     now.fill(0);
     if (a) {
       a.t += dt;
-      const keys = a.clip.keys;
-      for (let i = 0; i < keys.length; i++) now[keys[i].index] += sampleKeys(keys[i], a.t);
+      // A press blends out of the hovering hand and, after lift-off, straight back into it (never the sum of two reaches).
+      const keys = a.clip.keys, own = !a.clip.deck ? 1 : 1 - (a.clip.arm === 'R' ? this.arm.holdR : this.arm.holdL);
+      for (let i = 0; i < keys.length; i++) now[keys[i].index] += sampleKeys(keys[i], a.t) * (keys[i].index < B.Shoulder_L ? 1 : own);
     }
     if (this.inT >= 0) {
       const w = CONFIG.deck.blendOmega, t = (this.inT += dt), e = Math.exp(-w * t);
