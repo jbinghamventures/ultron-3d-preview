@@ -3,248 +3,76 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Ultron Full-Body Retopo — Live 3D Viewer</title>
-<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
+<link rel="icon" href="data:," />
+<title>Flash Ultron v3 — Interactive Preview (Final Master, web build)</title>
 <style>
-  :root{
-    --bg:#F5F5F7; --panel:#FFFFFF; --text:#111214; --muted:#6b6f76; --line:rgba(0,0,0,.09);
-    --accent:#1d4ed8; --stage:#07080A; --card:#FFFFFF; --shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.06);
-  }
-  body[data-ui="dark"]{
-    --bg:#07080A; --panel:#0E1014; --text:#EEF1F5; --muted:#9aa1ab; --line:rgba(255,255,255,.10);
-    --accent:#7aa2ff; --card:#0E1014; --shadow:0 1px 2px rgba(0,0,0,.5),0 8px 24px rgba(0,0,0,.4);
-  }
-  *{box-sizing:border-box}
-  html,body{margin:0;padding:0}
-  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Inter,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;transition:background .25s,color .25s}
-  header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px;padding:18px 24px 10px;max-width:1400px;margin:0 auto}
-  h1{font-size:20px;margin:0;font-weight:600;letter-spacing:-.01em}
-  .sub{color:var(--muted);font-size:13px}
-  main{max-width:1400px;margin:0 auto;padding:0 24px 40px}
-  .layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px}
-  @media (max-width:980px){.layout{grid-template-columns:1fr}}
-  .stage-wrap{position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--stage);transition:background .25s}
-  model-viewer{display:block;width:100%;height:min(72vh,760px);min-height:420px;background:var(--stage);--progress-bar-height:0px;--poster-color:transparent}
-  @media (max-width:640px){model-viewer{height:60vh;min-height:340px}}
-  .hint{position:absolute;left:14px;bottom:12px;font-size:12px;color:var(--muted);background:color-mix(in srgb, var(--panel) 78%, transparent);padding:5px 9px;border-radius:999px;border:1px solid var(--line);pointer-events:none}
-  .loader{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--stage);transition:opacity .4s;z-index:3}
-  .loader.done{opacity:0;pointer-events:none}
-  .loader .pct{font-variant-numeric:tabular-nums;font-size:34px;font-weight:600;letter-spacing:-.02em}
-  .loader .lbl{font-size:13px;color:var(--muted)}
-  .bar{width:min(360px,70%);height:8px;border-radius:999px;background:rgba(127,127,127,.22);overflow:hidden}
-  .bar > i{display:block;height:100%;width:0%;background:var(--accent);border-radius:999px;transition:width .15s linear}
-  .err{color:#d33;font-size:13px;display:none}
-  .panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:16px;display:flex;flex-direction:column;gap:18px;align-self:start}
-  .group{display:flex;flex-direction:column;gap:8px}
-  .group > label,.gtitle{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
-  .row{display:flex;gap:8px;align-items:center}
-  select,button{font:inherit;font-size:14px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
-  select{flex:1;min-width:0}
-  button{cursor:pointer;transition:transform .06s,background .15s}
-  button:active{transform:scale(.98)}
-  button.primary{background:var(--accent);border-color:transparent;color:#fff;min-width:84px}
-  button:disabled{opacity:.45;cursor:not-allowed}
-  .seg{display:flex;gap:6px}
-  .seg button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;padding:8px 4px}
-  .seg .swatch{width:22px;height:22px;border-radius:50%;border:1px solid rgba(127,127,127,.4)}
-  .seg button[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
-  input[type=range]{width:100%;accent-color:var(--accent)}
-  .val{font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted)}
-  .facts{font-size:12.5px;color:var(--muted);line-height:1.55;border-top:1px solid var(--line);padding-top:12px}
-  .facts b{color:var(--text);font-weight:600}
-  h2{font-size:15px;margin:30px 0 12px;font-weight:600}
-  .gallery{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
-  @media (max-width:980px){.gallery{grid-template-columns:repeat(2,1fr)}}
-  figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow);cursor:zoom-in}
-  figure img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:#fff}
-  figcaption{padding:9px 12px;font-size:13px;color:var(--text);display:flex;justify-content:space-between}
-  figcaption span{color:var(--muted);font-size:12px}
-  .lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;z-index:20;padding:20px;cursor:zoom-out}
-  .lb.open{display:flex}
-  .lb img{max-width:96vw;max-height:86vh;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
-  .lb .cap{color:#fff;font-size:14px}
-  .lb .nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:50%;width:44px;height:44px;font-size:20px}
-  .lb .prev{left:16px}.lb .next{right:16px}
+  :root { color-scheme: dark; --bg:#07090d; --panel:rgba(14,17,24,.82); --line:#232a36; --text:#e7edf6; --muted:#8d99ab; --ok:#6fe0a0; --bad:#ff7b7b; --accent:#eef6ff; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background: radial-gradient(ellipse at 50% 35%, #141a26 0%, var(--bg) 70%); color:var(--text); font:13px/1.45 Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow:hidden; }
+  #stage { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:pointer; }
+  .panel { position:absolute; background:var(--panel); border:1px solid var(--line); border-radius:12px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding:12px 14px; }
+  #hud { top:14px; left:14px; width:320px; max-height: calc(100% - 150px); overflow:auto; }
+  #hud .title { font-weight:600; letter-spacing:.02em; margin-bottom:6px; }
+  #hud code { color:#bcd; font-size:11px; word-break:break-all; }
+  .bones { display:grid; grid-template-columns: 1fr 1fr; gap:1px 10px; margin-top:6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:11.5px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  #live { margin-top:8px; border-top:1px solid var(--line); padding-top:6px; color:var(--muted); }
+  #live b { color: var(--accent); }
+  .angles { font-family: ui-monospace, Menlo, monospace; font-size:10.5px; margin-top:3px; }
+  #controls { left:50%; bottom:18px; transform:translateX(-50%); display:flex; gap:10px; align-items:center; flex-wrap:wrap; justify-content:center; max-width: calc(100% - 24px); }
+  #controls .deck { background: rgba(255,255,255,.06); color:var(--text); border:1px solid #344056; padding:10px 18px; border-radius:10px; font-weight:600; cursor:pointer; }
+  #controls .deck:hover { background: rgba(255,255,255,.12); }
+  #controls .deck.active { outline:2px solid var(--accent); outline-offset:1px; }
+  #controls button.small { background:transparent; color:var(--muted); border:1px dashed #344056; padding:8px 12px; border-radius:10px; cursor:pointer; }
+  #controls label { color:var(--muted); display:flex; gap:6px; align-items:center; }
+  .modes { display:flex; border:1px solid #344056; border-radius:10px; overflow:hidden; }
+  .modes button { background:transparent; color:var(--muted); border:0; padding:9px 12px; cursor:pointer; font:inherit; font-weight:600; }
+  .modes button[aria-pressed="true"] { background: rgba(238,246,255,.14); color:var(--text); }
+  #caption { position:absolute; top:16px; right:18px; text-align:right; color:var(--muted); max-width:340px; pointer-events:none; }
+  #caption h1 { font-size:15px; margin:0 0 4px; color:var(--text); font-weight:600; }
+  #caption .tag { display:inline-block; border:1px solid #344056; border-radius:999px; padding:2px 8px; font-size:11px; margin-top:4px; }
+  #loader { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); background:var(--bg); z-index:5; transition:opacity .4s; }
+  #loader.done { opacity:0; pointer-events:none; }
+  /* Herdr side tab: compact vertical framing docked to the right */
+  #herdrMock { display:none; position:absolute; inset:0; right:min(400px, 100%); padding:40px; color:var(--muted); }
+  #herdrMock .card { max-width:520px; border:1px dashed #232a36; border-radius:14px; padding:18px; }
+  body[data-mode="herdr-tab"] #stage { left:auto; right:0; width:min(400px, 100%); border-left:1px solid var(--line); }
+  body[data-mode="herdr-tab"] #herdrMock { display:block; }
+  body[data-mode="herdr-tab"] #hud { display:none; }
+  body[data-mode="herdr-tab"] #caption { display:none; }
+  body[data-mode="herdr-tab"] #controls { left:auto; right:0; width:min(400px,100%); transform:none; bottom:12px; }
+  body[data-mode="herdr-tab"] #controls .deck { padding:8px 10px; font-size:12px; }
+  /* Embed mode for iframes: scene only, no preview chrome */
+  body.embed #hud, body.embed #controls, body.embed #caption, body.embed #herdrMock { display:none !important; }
+  body.embed #stage { left:0 !important; right:0 !important; width:100% !important; border-left:0 !important; }
+  @media (max-width: 760px) { #hud { width: calc(100% - 28px); max-height: 34%; } #caption { display:none; } }
 </style>
-</head>
-<body data-ui="dark">
-<header>
-  <h1>Ultron v3 — Clean Hard-Surface Recreation: Smooth Visor Dome + Beveled Armor Panels (Gate 1)</h1>
-  <div class="sub">Live interactive 3D viewer · clean hard-surface recreation (215,610 tris, separate beveled armor parts) · 278 UV islands across 192 parts (51.6% util) · PBR materials (clearcoated 2x2 carbon twill, smoked piano glass, anodized metal, LED housing + eyes) · wired Cycles AO · lossless PNG maps · dark-studio HDRI v3 · 14-bone rig · 28 always-on white LED eyes</div>
-<a href="./ultron_v3_rigged_4k.glb?v=v3" download style="margin-left:auto;font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;border:1px solid var(--line);padding:6px 12px;border-radius:999px;">Download Full 4K Lossless GLB (37.8 MB)</a></header>
-<main>
-  <div class="layout">
-    <div class="stage-wrap" id="stage">
-      <model-viewer id="mv"
-        src="./ultron_v3_universal.glb?v=v3"
-        environment-image="./studio_obsidian_v3.hdr?v=v3"
-        camera-controls
-        touch-action="pan-y"
-        shadow-intensity="0.6"
-        exposure="0.82"
-        tone-mapping="agx"
-        interaction-prompt="auto"
-        alt="Ultron v3 Hard-Surface 3D Model">
-      </model-viewer>
-      <div class="loader" id="loader">
-        <div class="pct" id="pct">0%</div>
-        <div class="bar"><i id="barfill"></i></div>
-        <div class="lbl" id="loadlbl">Loading 3D model (19.2 MB lossless PNG preview)…</div>
-        <div class="err" id="loaderr">The model could not be loaded. Try reloading the page.</div>
-      </div>
-      <div class="hint">Drag to orbit · Scroll or pinch to zoom · Right-drag or two-finger drag to pan</div>
-    </div>
-
-    <aside class="panel">
-      <div class="group">
-        <label for="anim">Animation clip</label>
-        <div class="row">
-          <select id="anim" disabled><option>Loading…</option></select>
-          <button class="primary" id="play" disabled>Play</button>
-        </div>
-        <div class="val" id="animnote"></div>
-      </div>
-
-      <div class="group">
-        <div class="gtitle">Background</div>
-        <div class="seg" id="bgs">
-          <button data-bg="#F5F5F7" aria-pressed="false"><span class="swatch" style="background:#F5F5F7"></span>Studio White</button>
-          <button data-bg="#07080A" aria-pressed="true"><span class="swatch" style="background:#07080A"></span>Dark Obsidian</button>
-          <button data-bg="#FFFFFF" aria-pressed="false"><span class="swatch" style="background:#FFFFFF"></span>Pure White</button>
-        </div>
-      </div>
-
-      <div class="group">
-        <div class="row" style="justify-content:space-between"><label class="gtitle" for="expo">Exposure</label><span class="val" id="expoval">0.82</span></div>
-        <input type="range" id="expo" min="0.5" max="1.6" step="0.01" value="0.82" />
-      </div>
-
-      <div class="group">
-        <button id="reset">Reset Camera</button>
-      </div>
-
-      <div class="facts">
-        <div><b>Files (100% Lossless PNG):</b> ultron_v3_rigged_4k.glb · 37,788,304 bytes · preview ultron_v3_universal.glb · 19,206,060 bytes · IBL studio_obsidian_v3.hdr</div>
-        <div><b>Materials (Wired Cycles AO):</b> Ultron_CarbonTwill (Clearcoat 0.40), Ultron_SmokedGlass (Coat 1.0), Ultron_AnodizedMetal (Metallic 0.85), Ultron_LED_Housing, Ultron_LED_Eyes (28 always-on)</div>
-        <div><b>UVs:</b> 278 islands across 192 separate hard-surface parts · 51.6% utilization</div>
-        <div><b>Clips in GLB:</b> <span id="cliplist">checking…</span></div>
-        <div><b>Note:</b> No blink morph and no animations in this file; the white LED eyes are always on. Deck-tap clips (Overview, Whiteboard, Results) and idle motion are not authored yet.</div>
-      </div>
-    </aside>
-  </div>
-
-  <h2>Gate 1 Dark-Studio Preview Renders (v3 Clean Hard-Surface Recreation)</h2>
-  <div class="gallery" id="gallery">
-    <figure data-i="0"><img src="./ultron_v3_front_neutral.png?v=v3" alt="Front Neutral (v3)" loading="lazy" /><figcaption>Front Neutral (v3) <span>Enlarge</span></figcaption></figure>
-    <figure data-i="1"><img src="./ultron_v3_3quarter_posed.png?v=v3" alt="3/4 Posed (v3)" loading="lazy" /><figcaption>3/4 Posed (v3) <span>Enlarge</span></figcaption></figure>
-    <figure data-i="2"><img src="./ultron_v3_visor_closeup.png?v=v3" alt="Visor Close-Up (v3)" loading="lazy" /><figcaption>Visor Close-Up (v3) <span>Enlarge</span></figcaption></figure>
-    <figure data-i="3"><img src="./ultron_v3_back.png?v=v3" alt="Back Armor (v3)" loading="lazy" /><figcaption>Back Armor (v3) <span>Enlarge</span></figcaption></figure>
-  </div>
-</main>
-
-<div class="lb" id="lb" role="dialog" aria-modal="true">
-  <button class="nav prev" id="lbprev" aria-label="Previous">&#8249;</button>
-  <img id="lbimg" alt="" />
-  <div class="cap" id="lbcap"></div>
-  <button class="nav next" id="lbnext" aria-label="Next">&#8250;</button>
-</div>
-
-<script>
-(function(){
-  const mv = document.getElementById('mv');
-  const loader = document.getElementById('loader');
-  const pct = document.getElementById('pct');
-  const fill = document.getElementById('barfill');
-  const loadlbl = document.getElementById('loadlbl');
-  const loaderr = document.getElementById('loaderr');
-  const animSel = document.getElementById('anim');
-  const playBtn = document.getElementById('play');
-  const animnote = document.getElementById('animnote');
-  const cliplist = document.getElementById('cliplist');
-  const TOTAL = 13742728;
-
-  mv.addEventListener('progress', (e) => {
-    const p = Math.min(1, e.detail.totalProgress || 0);
-    const n = Math.round(p * 100);
-    pct.textContent = n + '%';
-    fill.style.width = n + '%';
-    if (p < 1) loadlbl.textContent = 'Loading 3D model… ' + (p*TOTAL/1048576).toFixed(1) + ' of ' + (TOTAL/1048576).toFixed(1) + ' MB';
-    else loadlbl.textContent = 'Preparing scene…';
-  });
-
-  function populateAnims(){
-    const list = mv.availableAnimations || [];
-    cliplist.textContent = list.length ? list.join(', ') : 'none';
-    animSel.innerHTML = '';
-    if (!list.length){
-      animSel.innerHTML = '<option>No clips in file</option>';
-      animnote.textContent = 'This GLB contains no animation clips.';
-      return;
-    }
-    const none = document.createElement('option'); none.value=''; none.textContent='None (static pose)'; animSel.appendChild(none);
-    list.forEach(n => { const o=document.createElement('option'); o.value=n; o.textContent=n; animSel.appendChild(o); });
-    animSel.value = list.includes('Idle') ? 'Idle' : list[0];
-    mv.animationName = animSel.value;
-    animSel.disabled = false;
-    playBtn.disabled = false;
-    playBtn.textContent = 'Play';
-    animnote.textContent = list.length + ' clip' + (list.length>1?'s':'') + ' available.';
-  }
-
-  mv.addEventListener('load', () => {
-    pct.textContent = '100%'; fill.style.width = '100%';
-    populateAnims();
-    setTimeout(() => loader.classList.add('done'), 250);
-  });
-  mv.addEventListener('error', () => {
-    loaderr.style.display = 'block';
-    loadlbl.textContent = 'Load failed';
-  });
-
-  animSel.addEventListener('change', () => {
-    mv.pause();
-    mv.animationName = animSel.value || null;
-    if (!animSel.value) mv.currentTime = 0;
-    playBtn.textContent = 'Play';
-  });
-  playBtn.addEventListener('click', () => {
-    if (!animSel.value){ animSel.selectedIndex = 1; mv.animationName = animSel.value; }
-    if (mv.paused){ mv.play({repetitions: Infinity}); playBtn.textContent = 'Pause'; }
-    else { mv.pause(); playBtn.textContent = 'Play'; }
-  });
-
-  document.querySelectorAll('#bgs button').forEach(b => {
-    b.addEventListener('click', () => {
-      const c = b.dataset.bg;
-      document.getElementById('stage').style.setProperty('--stage', c);
-      document.querySelectorAll('#bgs button').forEach(x => x.setAttribute('aria-pressed', String(x===b)));
-      document.body.dataset.ui = (c === '#07080A') ? 'dark' : 'light';
-    });
-  });
-
-  const expo = document.getElementById('expo');
-  expo.addEventListener('input', () => {
-    mv.exposure = expo.value;
-    document.getElementById('expoval').textContent = Number(expo.value).toFixed(2);
-  });
-
-  document.getElementById('reset').addEventListener('click', () => {
-    mv.cameraOrbit = 'auto auto auto';
-    mv.cameraTarget = 'auto auto auto';
-    mv.fieldOfView = 'auto';
-    mv.jumpCameraToGoal();
-  });
-
-  // Lightbox
-  const figs = Array.from(document.querySelectorAll('#gallery figure'));
-  const items = figs.map(f => ({src: f.querySelector('img').src, cap: f.querySelector('figcaption').firstChild.textContent.trim()}));
-  const lb = document.getElementById('lb'), lbimg = document.getElementById('lbimg'), lbcap = document.getElementById('lbcap');
-  let cur = 0;
-  function show(i){ cur = (i + items.length) % items.length; lbimg.src = items[cur].src; lbimg.alt = items[cur].cap; lbcap.textContent = items[cur].cap + '  (' + (cur+1) + '/' + items.length + ')'; lb.classList.add('open'); }
-  figs.forEach(f => f.addEventListener('click', () => show(Number(f.dataset.i))));
-  lb.addEventListener('click', (e) => { if (e.target.id==='lbprev'){ show(cur-1);} else if (e.target.id==='lbnext'){ show(cur+1);} else lb.classList.remove('open'); });
-  document.addEventListener('keydown', (e) => { if (!lb.classList.contains('open')) return; if (e.key==='Escape') lb.classList.remove('open'); if (e.key==='ArrowLeft') show(cur-1); if (e.key==='ArrowRight') show(cur+1); });
-})();
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }
 </script>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="loader">Loading Ultron v3…</div>
+<div id="herdrMock"><div class="card"><b style="color:var(--text)">Herdr workspace</b><br/>Mock of the Herdr app area. The side tab on the right shows the compact vertical Ultron framing with the 3-pane smoked-glass console.</div></div>
+<div id="hud" class="panel"><div class="title">Loading…</div></div>
+<div id="caption">
+  <h1>Flash Ultron v3 — Interactive Preview</h1>
+  <div>Final master (bolts + hands), web build · 3-pane smoked-glass console</div>
+  <div class="tag" id="modeTag">Flash Homepage Hero (AutoPilot 1A)</div>
+</div>
+<div id="controls" class="panel">
+  <div class="modes" role="group" aria-label="Preview mode">
+    <button id="mode-flash-hero" data-mode="flash-hero" aria-pressed="true">Flash Homepage Hero (AutoPilot 1A)</button>
+    <button id="mode-herdr-tab" data-mode="herdr-tab" aria-pressed="false">Herdr Side Tab</button>
+  </div>
+  <button class="deck" id="deck-Boardroom" data-deck="Boardroom">Boardroom</button>
+  <button class="deck" id="deck-ContentFactory" data-deck="ContentFactory">Content Factory</button>
+  <button class="deck" id="deck-Results" data-deck="Results">Results</button>
+  <button class="small" id="btn-click">Tap gesture</button>
+  <label><input type="checkbox" id="toggle-look" checked /> Cursor follow</label>
+  <label><input type="checkbox" id="toggle-idle" checked /> Idle breathing</label>
+</div>
+<script type="module" src="./main.js"></script>
 </body>
 </html>
