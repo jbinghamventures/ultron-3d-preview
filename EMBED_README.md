@@ -50,19 +50,31 @@ Loader requirement: the web GLB needs a Draco decoder (`KHR_draco_mesh_compressi
   loading="lazy" allow="autoplay"></iframe>
 ```
 
-## iframe embed — Herdr Side Tab
+## iframe embed — Herdr Side Tab (full replacement of the existing Herdr side-tab UI)
+
+Joshua confirmed the Herdr side-tab embed is a **full replacement** of the existing Herdr side-tab UI, not a layer on top of it. Bryson should remove the current side-tab UI and put this iframe in its place. Use chrome-free embed mode (`embed=1`), which hides the preview HUD, buttons, captions and the preview's mock "Herdr workspace" panel, so only the Ultron scene shows. Nothing old should remain behind or beside it.
+
+The iframe fills the whole side-tab container: 100% width and 100% height, no border, no padding, no margin.
 
 ```html
-<iframe
-  src="https://jbinghamventures.github.io/ultron-3d-preview/?mode=herdr-tab&embed=1"
-  title="Flash Ultron — Herdr"
-  style="width:100%;max-width:400px;height:100%;min-height:640px;border:0;background:#07090d"
-  loading="lazy"></iframe>
+<!-- Replace the existing Herdr side-tab UI entirely with this container + iframe -->
+<div id="herdr-side-tab" style="position:relative;width:100%;height:100%;padding:0;margin:0;overflow:hidden;background:#07090d">
+  <iframe
+    src="https://jbinghamventures.github.io/ultron-3d-preview/?mode=herdr-tab&embed=1"
+    title="Flash Ultron — Herdr"
+    style="display:block;width:100%;height:100%;border:0;background:#07090d"
+    loading="lazy"></iframe>
+</div>
 ```
+
+Checklist for the swap:
+1. Remove the old Herdr side-tab UI content (do not keep it behind or next to the iframe).
+2. Give the side-tab container an explicit height (for example `height:100%` of its parent, or a fixed height) so the 100%-height iframe fills it.
+3. Keep `embed=1` in the URL so no preview controls appear.
 
 ## Driving the embed from the host page (optional)
 
-Herdr UI buttons can trigger deck reactions through `postMessage`:
+Because the Herdr side tab is fully replaced by the embed, deck reactions there come from tapping the console panes inside the embed. If Herdr still needs to trigger them from elsewhere, use `postMessage`:
 
 ```js
 const frame = document.querySelector('iframe[title^="Flash Ultron"]');
@@ -77,7 +89,7 @@ frame.contentWindow.postMessage({ type: 'ultron:idle', enabled: true }, '*');
 export function UltronHero({ mode = 'flash-hero', style }) {
   const src = `https://jbinghamventures.github.io/ultron-3d-preview/?mode=${mode}&embed=1`;
   const base = mode === 'herdr-tab'
-    ? { width: '100%', maxWidth: 400, height: '100%', minHeight: 640 }
+    ? { display: 'block', width: '100%', height: '100%' } // full-bleed replacement of the Herdr side-tab UI
     : { width: '100%', aspectRatio: '16 / 9' };
   return (
     <iframe
@@ -89,7 +101,7 @@ export function UltronHero({ mode = 'flash-hero', style }) {
   );
 }
 // <UltronHero mode="flash-hero" />   Flash homepage hero (AutoPilot 1A)
-// <UltronHero mode="herdr-tab" />    Herdr side tab
+// <UltronHero mode="herdr-tab" />    Herdr side tab (full replacement; render inside the side-tab container only)
 ```
 
 ## React Three Fiber (native, no iframe)
