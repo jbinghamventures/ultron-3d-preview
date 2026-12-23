@@ -63,12 +63,26 @@ export const CONFIG = {
     cooldown: 0.25,
   },
   deck: {
-    duration: 1.6,
-    crossfadeSeconds: 0.18,     // interrupting one reaction with another
+    duration: 0.64,
+    crossfadeSeconds: 0.12,     // interrupting one reaction with another
+  },
+  armTrack: {
+    enabled: true,
+    omegaFollow: 7.5, omegaReturn: 4.5,
+    omegaWeight: 5.0,
+    idleSeconds: 3.0,          // cursor still for this long: ease back to rest
+    handoff: 0.18,             // crossfade band around center between right and left arm
+    hoverAim: { Boardroom: [-0.62, -0.62], ContentFactory: [-0.05, -0.62], Results: [0.62, -0.62] },
+    // Lifted, pointing pose (degrees, character space)
+    shoulderRoll: 5, liftRoll: 12, liftRollUp: 4, lowerRollDown: 3,
+    aimRoll: 5, aimYaw: 6,
+    reachPitch: 9, reachPitchDown: 4,
+    elbowLift: 15, elbowUp: 3, elbowDown: 3,
+    wristRoll: -8,
   },
   clamps: {
     // Generic safety clamps for arm chain (degrees, per axis offset).
-    Shoulder: 6, UpperArm: 14, Elbow: 16, Wrist: 12, Hand: 10, Torso: 4, Root: 2,
+    Shoulder: 8, UpperArm: 22, Elbow: 26, Wrist: 14, Hand: 12, Torso: 4, Root: 2,
   },
 };
 
@@ -80,6 +94,7 @@ export const Ease = {
   easeInOutCubic: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
   easeOutCubic: (t) => 1 - Math.pow(1 - t, 3),
   easeInCubic: (t) => t * t * t,
+  easeInQuad: (t) => t * t,
   easeOutQuad: (t) => 1 - (1 - t) * (1 - t),
   easeInOutSine: (t) => -(Math.cos(Math.PI * t) - 1) / 2,
   // gentle overshoot for the "tap" accent
@@ -125,62 +140,56 @@ export const CLIPS = {
     },
   },
 
-  // Boardroom (left pane, lowered console): glances down-left and reaches forward with the right arm
-  // (viewer's left) so the hand comes down onto the Boardroom pane; tap accent at ~0.82 s. Within clamps.
+  // Boardroom (left pane): right arm (viewer's left) reaches forward over the pane, then presses DOWN onto it.
+  // Elbow +pitch raises the hand, so the press LOWERS elbow pitch (16 -> 9) while the upper arm rolls inward.
   Boardroom: {
-    duration: 2.0,
+    duration: 0.64, impactAt: 0.27, deck: true, arm: 'R',
     tracks: {
-      Neck:       { yaw: K([[0, 0], [0.50, -4.5, 'easeInOutCubic'], [1.40, -4.5, 'linear'], [2.0, 0, 'easeInOutCubic']]),
-                    pitch: K([[0, 0], [0.50, 3.5, 'easeInOutCubic'], [1.40, 3.5, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Head:       { yaw: K([[0, 0], [0.50, -8.5, 'easeInOutCubic'], [1.40, -8.5, 'linear'], [2.0, 0, 'easeInOutCubic']]),
-                    pitch: K([[0, 0], [0.50, 7.0, 'easeInOutCubic'], [0.82, 8.5, 'easeInOutSine'], [1.40, 7.0, 'easeInOutSine'], [2.0, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.55, -2.0, 'easeInOutCubic'], [1.40, -2.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Shoulder_R: { pitch: K([[0, 0], [0.62, 6.0, 'easeInOutCubic'], [1.40, 6.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      UpperArm_R: { pitch: K([[0, 0], [0.62, 14.0, 'easeInOutCubic'], [0.82, 12.5, 'easeInOutSine'], [1.02, 14.0, 'easeInOutSine'], [1.40, 14.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Elbow_R:    { pitch: K([[0, 0], [0.66, 16.0, 'easeInOutCubic'], [0.82, 14.0, 'easeInOutSine'], [1.02, 16.0, 'easeInOutSine'], [1.40, 16.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Wrist_R:    { roll: K([[0, 0], [0.70, -12.0, 'easeInOutCubic'], [1.40, -12.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Hand_R:     { pitch: K([[0, 0], [0.72, -4.0, 'easeInOutCubic'], [0.82, -9.0, 'easeOutQuad'], [1.02, -4.0, 'easeInOutSine'], [1.40, -4.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Neck:       { yaw: K([[0, 0], [0.16, -4.0, 'easeOutCubic'], [0.40, -4.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
+                    pitch: K([[0, 0], [0.16, 3.0, 'easeOutCubic'], [0.27, 4.0, 'easeInOutSine'], [0.40, 3.0, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
+      Head:       { yaw: K([[0, 0], [0.16, -8.0, 'easeOutCubic'], [0.40, -8.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
+                    pitch: K([[0, 0], [0.16, 6.5, 'easeOutCubic'], [0.27, 8.5, 'easeInOutSine'], [0.40, 6.5, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
+      Shoulder_R: { pitch: K([[0, 0], [0.16, 3.0, 'easeOutCubic'], [0.40, 3.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
+      UpperArm_R: { pitch: K([[0, 0], [0.16, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
+                    roll: K([[0, 0], [0.16, 0.0, 'linear'], [0.27, -7.0, 'easeInQuad'], [0.36, -7.0, 'linear'], [0.47, 0.0, 'easeOutCubic'], [0.64, 0, 'linear']]) },
+      Elbow_R:    { pitch: K([[0, 0], [0.16, 16.0, 'easeOutCubic'], [0.27, 9.0, 'easeInQuad'], [0.36, 9.0, 'linear'], [0.47, 16.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
+      Wrist_R:    { roll: K([[0, 0], [0.14, -12.0, 'easeOutCubic'], [0.47, -12.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
+      Hand_R:     { pitch: K([[0, 0], [0.16, -4.0, 'easeOutCubic'], [0.27, -9.0, 'easeInQuad'], [0.36, -9.0, 'linear'], [0.47, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
     },
   },
 
-  // Content Factory (center pane, lowered console): glances down and reaches inward with the right arm so
-  // the hand comes down onto the center pane; tap accent at ~0.84 s. Left arm lifts slightly for balance.
+  // Content Factory (center pane): right arm reaches inward over the center pane, then presses DOWN onto it.
   ContentFactory: {
-    duration: 2.0,
+    duration: 0.64, impactAt: 0.27, deck: true, arm: 'R',
     tracks: {
-      Torso:      { pitch: K([[0, 0], [0.55, 2.0, 'easeInOutCubic'], [1.40, 2.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Neck:       { pitch: K([[0, 0], [0.48, 3.2, 'easeInOutCubic'], [1.40, 3.2, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Head:       { pitch: K([[0, 0], [0.48, 7.5, 'easeInOutCubic'], [0.84, 9.0, 'easeInOutSine'], [1.40, 7.5, 'easeInOutSine'], [2.0, 0, 'easeInOutCubic']]) },
-      Shoulder_R: { pitch: K([[0, 0], [0.62, 6.0, 'easeInOutCubic'], [1.40, 6.0, 'linear'], [2.0, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.62, -6.0, 'easeInOutCubic'], [1.40, -6.0, 'linear'], [2.0, 0, 'easeInOutCubic']]),
-                    yaw: K([[0, 0], [0.62, 6.0, 'easeInOutCubic'], [1.40, 6.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      UpperArm_R: { pitch: K([[0, 0], [0.62, 14.0, 'easeInOutCubic'], [0.84, 12.5, 'easeInOutSine'], [1.04, 14.0, 'easeInOutSine'], [1.40, 14.0, 'linear'], [2.0, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.62, -14.0, 'easeInOutCubic'], [1.40, -14.0, 'linear'], [2.0, 0, 'easeInOutCubic']]),
-                    yaw: K([[0, 0], [0.62, 14.0, 'easeInOutCubic'], [1.40, 14.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Elbow_R:    { pitch: K([[0, 0], [0.66, 16.0, 'easeInOutCubic'], [0.84, 14.0, 'easeInOutSine'], [1.04, 16.0, 'easeInOutSine'], [1.40, 16.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Wrist_R:    { pitch: K([[0, 0], [0.70, -6.0, 'easeInOutCubic'], [0.84, -9.0, 'easeOutQuad'], [1.04, -6.0, 'easeInOutSine'], [1.40, -6.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Shoulder_L: { pitch: K([[0, 0], [0.60, 1.5, 'easeInOutCubic'], [1.40, 1.5, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      UpperArm_L: { pitch: K([[0, 0], [0.60, 3.5, 'easeInOutCubic'], [1.40, 3.5, 'linear'], [2.0, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.60, 3.0, 'easeInOutCubic'], [1.40, 3.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Elbow_L:    { pitch: K([[0, 0], [0.64, 5.0, 'easeInOutCubic'], [1.40, 5.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Torso:      { pitch: K([[0, 0], [0.16, 1.5, 'easeOutCubic'], [0.40, 1.5, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
+      Neck:       { pitch: K([[0, 0], [0.16, 3.0, 'easeOutCubic'], [0.40, 3.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
+      Head:       { pitch: K([[0, 0], [0.16, 7.0, 'easeOutCubic'], [0.27, 9.0, 'easeInOutSine'], [0.40, 7.0, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
+      Shoulder_R: { pitch: K([[0, 0], [0.16, 6.0, 'easeOutCubic'], [0.40, 6.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
+                    roll: K([[0, 0], [0.16, -6.0, 'easeOutCubic'], [0.40, -6.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
+                    yaw: K([[0, 0], [0.16, 6.0, 'easeOutCubic'], [0.40, 6.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
+      UpperArm_R: { pitch: K([[0, 0], [0.16, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
+                    roll: K([[0, 0], [0.16, -14.0, 'easeOutCubic'], [0.27, -15.0, 'easeInQuad'], [0.36, -15.0, 'linear'], [0.47, -14.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]),
+                    yaw: K([[0, 0], [0.16, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
+      Elbow_R:    { pitch: K([[0, 0], [0.16, 22.0, 'easeOutCubic'], [0.27, 16.0, 'easeInQuad'], [0.36, 16.0, 'linear'], [0.47, 22.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
+      Wrist_R:    { pitch: K([[0, 0], [0.14, -6.0, 'easeOutCubic'], [0.27, -10.0, 'easeInQuad'], [0.36, -10.0, 'linear'], [0.47, -6.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
     },
   },
 
-  // Results (right pane, lowered console): glances down-right and reaches forward with the left arm
-  // (viewer's right) so the hand comes down onto the Results pane; tap accent at ~0.82 s.
+  // Results (right pane): left arm (viewer's right) reaches forward over the pane, then presses DOWN onto it.
   Results: {
-    duration: 2.0,
+    duration: 0.64, impactAt: 0.27, deck: true, arm: 'L',
     tracks: {
-      Neck:       { yaw: K([[0, 0], [0.50, 4.5, 'easeInOutCubic'], [1.40, 4.5, 'linear'], [2.0, 0, 'easeInOutCubic']]),
-                    pitch: K([[0, 0], [0.50, 3.5, 'easeInOutCubic'], [1.40, 3.5, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Head:       { yaw: K([[0, 0], [0.50, 8.5, 'easeInOutCubic'], [1.40, 8.5, 'linear'], [2.0, 0, 'easeInOutCubic']]),
-                    pitch: K([[0, 0], [0.50, 7.0, 'easeInOutCubic'], [0.82, 8.5, 'easeInOutSine'], [1.40, 7.0, 'easeInOutSine'], [2.0, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.55, 2.0, 'easeInOutCubic'], [1.40, 2.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Shoulder_L: { pitch: K([[0, 0], [0.62, 6.0, 'easeInOutCubic'], [1.40, 6.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      UpperArm_L: { pitch: K([[0, 0], [0.62, 14.0, 'easeInOutCubic'], [0.82, 12.5, 'easeInOutSine'], [1.02, 14.0, 'easeInOutSine'], [1.40, 14.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Elbow_L:    { pitch: K([[0, 0], [0.66, 16.0, 'easeInOutCubic'], [0.82, 14.0, 'easeInOutSine'], [1.02, 16.0, 'easeInOutSine'], [1.40, 16.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Wrist_L:    { roll: K([[0, 0], [0.70, -12.0, 'easeInOutCubic'], [1.40, -12.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
-      Hand_L:     { pitch: K([[0, 0], [0.72, -4.0, 'easeInOutCubic'], [0.82, -9.0, 'easeOutQuad'], [1.02, -4.0, 'easeInOutSine'], [1.40, -4.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Neck:       { yaw: K([[0, 0], [0.16, 4.0, 'easeOutCubic'], [0.40, 4.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
+                    pitch: K([[0, 0], [0.16, 3.0, 'easeOutCubic'], [0.27, 4.0, 'easeInOutSine'], [0.40, 3.0, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
+      Head:       { yaw: K([[0, 0], [0.16, 8.0, 'easeOutCubic'], [0.40, 8.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
+                    pitch: K([[0, 0], [0.16, 6.5, 'easeOutCubic'], [0.27, 8.5, 'easeInOutSine'], [0.40, 6.5, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
+      Shoulder_L: { pitch: K([[0, 0], [0.16, 3.0, 'easeOutCubic'], [0.40, 3.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
+      UpperArm_L: { pitch: K([[0, 0], [0.16, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
+                    roll: K([[0, 0], [0.16, 0.0, 'linear'], [0.27, 6.0, 'easeInQuad'], [0.36, 6.0, 'linear'], [0.47, 0.0, 'easeOutCubic'], [0.64, 0, 'linear']]) },
+      Elbow_L:    { pitch: K([[0, 0], [0.16, 16.0, 'easeOutCubic'], [0.27, 9.0, 'easeInQuad'], [0.36, 9.0, 'linear'], [0.47, 16.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
+      Wrist_L:    { roll: K([[0, 0], [0.14, -12.0, 'easeOutCubic'], [0.47, -12.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
+      Hand_L:     { pitch: K([[0, 0], [0.16, -4.0, 'easeOutCubic'], [0.27, -9.0, 'easeInQuad'], [0.36, -9.0, 'linear'], [0.47, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
     },
   },
 };
@@ -229,6 +238,55 @@ export class UltronInteractiveController {
     this.listeners = {};
     this.eyes = this._inspectEyes(root);
     this.surface = opts.surface || 'hero';
+    // Real-time arm cursor tracking (Joshua, Dec 22): the arm on the cursor's side lifts and aims at it.
+    const A = CONFIG.armTrack;
+    this.arm = {
+      px: new Spring(A.omegaFollow, 1), py: new Spring(A.omegaFollow, 1),
+      wR: new Spring(A.omegaWeight, 1), wL: new Spring(A.omegaWeight, 1),
+      hover: null, lastMove: -10, lx: 0, ly: 0,
+    };
+  }
+
+  // Hovered pane (or null). While hovering a pane the tracking arm aims at that pane.
+  setHoverDeck(d) { this.arm.hover = DECKS.includes(d) ? d : null; }
+
+  _armTrackOffsets(dt, add, deckActive) {
+    const A = CONFIG.armTrack, a = this.arm;
+    const idle = (this.time - a.lastMove) > A.idleSeconds;
+    const on = A.enabled && this.look.enabled && !this.reducedMotion && this.look.inside && !idle;
+    // Aim point: hovered pane overrides raw cursor.
+    let tx = this.look.x, ty = this.look.y;
+    if (on && a.hover) { const hp = A.hoverAim[a.hover]; tx = hp[0]; ty = hp[1]; }
+    if (!on) { tx = a.hover ? tx : tx; }
+    a.px.omega = on ? A.omegaFollow : A.omegaReturn;
+    a.py.omega = on ? A.omegaFollow : A.omegaReturn;
+    const x = a.px.step(on ? tx : a.px.x * 0 + 0, dt);
+    const y = a.py.step(on ? ty : 0, dt);
+    a.lx = x; a.ly = y;
+    // Side weights with a smooth crossfade band across the center.
+    const sR = on ? THREE.MathUtils.clamp((A.handoff + x) / (2 * A.handoff) * -1 + 1, 0, 1) : 0; // 1 when x <= -handoff
+    const wRt = on ? (x <= -A.handoff ? 1 : x >= A.handoff ? 0 : 1 - (x + A.handoff) / (2 * A.handoff)) : 0;
+    const wLt = on ? 1 - wRt : 0;
+    const wR = a.wR.step(wRt, dt), wL = a.wL.step(wLt, dt);
+    // Fade tracking out while a deck press plays (the press clip owns the arm), back in after.
+    const supT = deckActive ? 0 : 1;
+    this.armSuppress = (this.armSuppress ?? 1) + (supT - (this.armSuppress ?? 1)) * (1 - Math.exp(-dt / 0.07));
+    const sup = this.armSuppress;
+    const up = THREE.MathUtils.clamp(y, -1, 1); // +1 cursor high
+    for (const [side, w, sgn] of [['R', wR, 1], ['L', wL, -1]]) {
+      const k = Math.max(0, w) * sup;
+      if (k < 0.002) continue;
+      // horizontal aim: outward when the cursor is on this arm's own side, inward toward center otherwise
+      const sideX = side === 'R' ? -x : x;          // +1 = cursor far on this arm's side
+      const outward = THREE.MathUtils.clamp(sideX, -1, 1);
+      const lift = A.liftRoll + A.liftRollUp * Math.max(0, up) - A.lowerRollDown * Math.max(0, -up);
+      add('Shoulder_' + side, 'roll', A.shoulderRoll * k);
+      add('UpperArm_' + side, 'roll', (lift + A.aimRoll * outward) * k);
+      add('UpperArm_' + side, 'pitch', (A.reachPitch + A.reachPitchDown * Math.max(0, -up)) * k);
+      add('UpperArm_' + side, 'yaw', (-A.aimYaw * Math.min(0, outward) * sgn) * k);
+      add('Elbow_' + side, 'pitch', (A.elbowLift + A.elbowUp * Math.max(0, up) - A.elbowDown * Math.max(0, -up)) * k);
+      add('Wrist_' + side, 'roll', A.wristRoll * k);
+    }
   }
 
   on(evt, fn) { (this.listeners[evt] ||= []).push(fn); }
@@ -299,8 +357,10 @@ export class UltronInteractiveController {
     this.look.x = THREE.MathUtils.clamp(f(nx), -1, 1);
     this.look.y = THREE.MathUtils.clamp(f(ny), -1, 1);
     this.look.inside = inside;
+    if (Math.abs(nx - (this._pnx ?? 9)) > 0.002 || Math.abs(ny - (this._pny ?? 9)) > 0.002) this.arm.lastMove = this.time;
+    this._pnx = nx; this._pny = ny;
   }
-  pointerLeave() { this.look.inside = false; }
+  pointerLeave() { this.look.inside = false; this.arm.hover = null; }
   setLookEnabled(v) { this.look.enabled = !!v; }
   setIdleEnabled(v) { this.idleEnabled = !!v; }
   setSurface(s) { this.surface = s; }
@@ -322,6 +382,7 @@ export class UltronInteractiveController {
 
   _start(name) {
     if (this.active) {
+      if (this.active.clip.impactAt != null && !this.active.impacted) { this.active.impacted = true; this._emit('impact', this.active.name); }
       this.fadeOut = { offsets: this._sampleClip(this.active.clip, this.active.t), t: 0, dur: CONFIG.deck.crossfadeSeconds };
     }
     this.active = { name, t: 0, clip: CLIPS[name] };
@@ -379,9 +440,16 @@ export class UltronInteractiveController {
     add('Neck', 'pitch', pitchTotal * L.neckShare);
     add('Head', 'pitch', pitchTotal * L.headShare);
 
+    // 2b) Real-time arm cursor tracking (lift + aim), suppressed while a deck press plays
+    this._armTrackOffsets(dt, add, !!(this.active && this.active.clip.deck));
+
     // 3) Active clip (click gesture or deck reaction), including its own return-to-idle tail
     if (this.active) {
       this.active.t += dt;
+      if (this.active.clip.impactAt != null && !this.active.impacted && this.active.t >= this.active.clip.impactAt) {
+        this.active.impacted = true;
+        this._emit('impact', this.active.name);
+      }
       const cur = this._sampleClip(this.active.clip, this.active.t);
       let fade = null;
       if (this.fadeOut) {
@@ -393,6 +461,7 @@ export class UltronInteractiveController {
       for (const [bone, chans] of Object.entries(cur)) for (const [ch, v] of Object.entries(chans)) add(bone, ch, v);
       if (fade) for (const [bone, chans] of Object.entries(fade.offsets)) for (const [ch, v] of Object.entries(chans)) add(bone, ch, v * fade.w);
       if (this.active.t >= this.active.clip.duration) {
+        if (this.active.clip.impactAt != null && !this.active.impacted) this._emit('impact', this.active.name);
         this.active = null;
         this.fadeOut = null;
         this._emit('state', 'Idle');
@@ -468,6 +537,7 @@ export class UltronInteractiveController {
       idleEnabled: this.idleEnabled,
       idleWeight: +this.idleWeight.toFixed(3),
       surface: this.surface,
+      arm: { x: +this.arm.lx.toFixed(3), y: +this.arm.ly.toFixed(3), wR: +this.arm.wR.x.toFixed(3), wL: +this.arm.wL.x.toFixed(3), hover: this.arm.hover },
     };
   }
 

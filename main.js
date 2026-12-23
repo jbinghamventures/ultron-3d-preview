@@ -116,6 +116,7 @@ function setupConsole(root) {
     paneMeshes.push(mesh);
     highlight[d] = 0;
     addCheckOverlay(d);
+    addRipple(d);
   }
   // Glass on top should not block pane picking.
   const glass = root.getObjectByName('Console_Top_Glass');
@@ -249,6 +250,79 @@ function updateHighlights(dt) {
   }
 }
 
+// ---- pane press reaction: depression + spring-back bounce + contact ripple -----------
+const press = {};   // deck -> { t, active }
+const ripples = {}; // deck -> mesh
+const PRESS_DEPTH = 0.02; // world units along -Y (pane normal is near-vertical)
+
+function addRipple(d) {
+  const p = panes[d]; if (!p) return;
+  const geo = new THREE.RingGeometry(0.02, 0.03, 48);
+  const mat = new THREE.MeshBasicMaterial({ color: CHECK_COLOR, transparent: true, opacity: 0, depthWrite: false,
+    toneMapped: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const m = new THREE.Mesh(geo, mat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.copy(p.check ? p.check.position : new THREE.Vector3()).add(new THREE.Vector3(0, 0.002, 0));
+  m.renderOrder = 6;
+  m.visible = false;
+  m.raycast = () => {};
+  p.mesh.add(m);
+  ripples[d] = m;
+}
+
+const pendingImpact = {}; // deck -> true while waiting for the hand to make contact
+function onImpact(d) {
+  if (!DECKS.includes(d)) return;
+  pendingImpact[d] = false;
+  setChecked(d, true);
+  const p = panes[d]; if (!p) return;
+  if (p.basePosY === undefined) p.basePosY = p.mesh.position.y;
+  press[d] = { t: 0, active: true };
+  if (ripples[d]) { ripples[d].userData.t = 0; ripples[d].visible = true; }
+}
+// The pane sits only ~0.001 above the obsidian body / carbon frame surfaces, so lowering the pane alone
+// buries it under them (display + checkmark vanish). Move the console shell down by the same offset so the
+// pressed pane stays visible and the whole deck reads as depressing under the hand.
+const shellNodes = [];
+let sharedDip = 0;
+function captureShell() {
+  if (shellNodes.length || !consoleRoot) return;
+  for (const n of ['Console_Obsidian_Body', 'Console_Carbon_Frame', 'Console_Top_Glass', 'LED_Boardroom', 'LED_ContentFactory', 'LED_Results']) {
+    const m = consoleRoot.getObjectByName(n);
+    if (m) shellNodes.push({ m, base: m.position.y });
+  }
+}
+function updatePress(dt) {
+  captureShell();
+  sharedDip = 0;
+  for (const d of DECKS) {
+    const p = panes[d]; if (!p) continue;
+    const pr = press[d];
+    if (pr && pr.active) {
+      pr.t += dt;
+      const t = pr.t;
+      // fast plunge down (~45 ms), then damped spring-back with a subtle bounce
+      let off;
+      if (t < 0.045) { const u = t / 0.045; off = -PRESS_DEPTH * (1 - (1 - u) * (1 - u)); }
+      else { const u = t - 0.045; off = -PRESS_DEPTH * Math.exp(-u * 14) * Math.cos(u * 26); }
+      if (t > 0.6) { pr.active = false; off = 0; }
+      p.mesh.position.y = p.basePosY + off;
+      p.pressOffset = off;
+    }
+    sharedDip = Math.min(sharedDip, (pr && pr.active) ? (p.pressOffset || 0) : 0);
+    const rp = ripples[d];
+    if (rp && rp.visible) {
+      rp.userData.t = (rp.userData.t || 0) + dt;
+      const u = Math.min(1, rp.userData.t / 0.45);
+      const r = 1 + u * 3.2;
+      rp.scale.set(r, r, 1);
+      rp.material.opacity = 0.85 * (1 - u);
+      if (u >= 1) rp.visible = false;
+    }
+  }
+  for (const s of shellNodes) s.m.position.y = s.base + sharedDip;
+}
+
 // ---- loading -------------------------------------------------------------------
 const draco = new DRACOLoader();
 draco.setDecoderPath(new URL('./vendor/jsm/libs/draco/gltf/', import.meta.url).href);
@@ -306,6 +380,7 @@ async function boot() {
     idleEnabled: idleParam === null ? true : !(idleParam === '0' || idleParam === 'off'),
   });
   document.getElementById('toggle-idle').checked = controller.idleEnabled;
+  controller.on('impact', (d) => onImpact(d));
   controller.on('state', (s) => {
     for (const d of DECKS) document.getElementById('deck-' + d).classList.toggle('active', s === d);
   });
@@ -333,9 +408,11 @@ async function boot() {
     checked: () => ({ ...checked }),
     resetChecks,
     consoleDrop: () => CONSOLE_DROP_Y,
+    stepFx: (dt) => { updateHighlights(dt); updateChecks(dt); updatePress(dt); },
     checkOpacity: (d) => (panes[d] && panes[d].check ? panes[d].check.material.opacity : null),
     envReady: () => envReady,
     boneWorld: (n) => { const b = controller.bones[n]; if (!b) return null; const v = new THREE.Vector3(); b.getWorldPosition(v); return v.toArray(); },
+    pressOffset: (d) => (panes[d] ? (panes[d].pressOffset || 0) : null),
     paneScreen: (d) => {
       const p = panes[d]; if (!p) return null;
       const box = new THREE.Box3().setFromObject(p.mesh); const c = box.getCenter(new THREE.Vector3());
@@ -368,8 +445,10 @@ function pick(e) {
 }
 function triggerDeck(d) {
   if (!controller) return;
-  controller.triggerDeck(d);
-  setChecked(d, true); // stays checked until reset
+  pendingImpact[d] = true;
+  controller.triggerDeck(d); // checkmark + pane dip fire on the 'impact' event (hand contact)
+  // safety: if no impact event arrives, apply the completion state anyway
+  setTimeout(() => { if (pendingImpact[d]) onImpact(d); }, 900);
 }
 
 function normFromEvent(e) {
@@ -383,6 +462,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (!controller) return;
   const [x, y] = normFromEvent(e); controller.setPointer(x, y, true);
   const p = pick(e); hoverDeck = p && p.deck ? p.deck : null;
+  controller.setHoverDeck(hoverDeck);
   canvas.style.cursor = 'pointer';
 });
 canvas.addEventListener('pointerleave', () => { if (controller) controller.pointerLeave(); hoverDeck = null; });
@@ -437,9 +517,8 @@ function loop() {
   resize();
   frameCamera();
   if (controller) {
-    controller.update(dt);
-    updateHighlights(dt);
-    updateChecks(dt);
+    if (!window.__FREEZE_SIM__) controller.update(dt);
+    if (!window.__FREEZE_SIM__) { updateHighlights(dt); updateChecks(dt); updatePress(dt); }
     frames++; fpsT += dt;
     if (fpsT > 0.5) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }
     const live = document.getElementById('live');
