@@ -364,7 +364,7 @@ function updateHighlights(dt) {
   for (const d of DECKS) {
     const p = panes[d]; if (!p) continue;
     const active = controller && controller.active && controller.active.name === d;
-    const target = active ? 1 : (hoverDeck === d ? 0.35 : 0);
+    const target = active ? 1 : (hoverDeck === d && !controller.busy ? 0.35 : 0);
     highlight[d] += (target - highlight[d]) * (1 - Math.exp(-dt / 0.12));
     const w = highlight[d];
     p.mat.emissiveIntensity = p.base * (1 + 0.55 * w);
@@ -378,7 +378,7 @@ const ripples = {}; // deck -> mesh
 const PRESS_DEPTH = 0.014; // console-local units along -Y (into the glass)
 // Seconds after contact. Matches the fingertip's push / hold / lift keys in ultronInteractiveController.js, so the
 // pane travels with the finger instead of springing back up through it.
-const PRESS_PLUNGE = 0.045, PRESS_HOLD = 0.10, PRESS_END = 0.8;
+const PRESS_PLUNGE = 0.045, PRESS_HOLD = 0.11, PRESS_END = 0.8;
 
 function addRipple(d) {
   const p = panes[d]; if (!p) return;
@@ -397,7 +397,7 @@ function addRipple(d) {
 
 const pendingImpact = {}; // deck -> true while waiting for the hand to make contact
 function onImpact(d) {
-  if (!DECKS.includes(d)) return;
+  if (!pendingImpact[d]) return; // once per press
   pendingImpact[d] = false;
   setChecked(d, true);
   const p = panes[d]; if (!p) return;
@@ -614,6 +614,7 @@ async function boot() {
   controller.on('impact', (d) => onImpact(d));
   controller.on('state', (s) => {
     for (const d of DECKS) document.getElementById('deck-' + d).classList.toggle('active', s === d);
+    setCursor(hoverDeck && !controller.busy ? 'pointer' : 'default');
   });
 
   let morphMeshes = 0;
@@ -634,6 +635,7 @@ async function boot() {
     panes: Object.keys(panes),
     controller,
     THREE, scene, camera, renderer,
+    busy: () => controller.busy,
     getMode: () => mode,
     setMode,
     triggerDeck,
@@ -689,12 +691,17 @@ function pickPane(clientX, clientY) {
 const ultronBox = new THREE.Box3();
 function pickUltronBox(clientX, clientY) { setRay(clientX, clientY); return raycaster.ray.intersectsBox(ultronBox); }
 function triggerDeck(d) {
-  if (!controller) return;
-  pendingImpact[d] = true;
-  controller.triggerDeck(d); // checkmark + pane dip fire on the 'impact' event (hand contact)
+  // One pane per press sequence: until the hand is back, further clicks on any pane (scene, card pass-through, deck
+  // buttons, postMessage) are ignored, not queued.
+  if (!controller || !controller.triggerDeck(d)) return false;
+  closeBreakdown(); // the previous pane's card steps aside so this press is visible; its own card opens after contact
+  pendingImpact[d] = true; // checkmark + pane dip fire on the 'impact' event (hand contact)
   // safety: if no impact event arrives, apply the completion state anyway
-  setTimeout(() => { if (pendingImpact[d]) onImpact(d); }, 3000);
+  clearTimeout(impactTimer);
+  impactTimer = setTimeout(() => { if (pendingImpact[d]) onImpact(d); }, 3000);
+  return true;
 }
+let impactTimer = 0;
 
 // Pointer events only record the latest position; applyPointer() uses it once per frame, whatever the mouse's rate.
 const pointer = { x: 0, y: 0, dirty: false };
@@ -704,7 +711,7 @@ function applyPointer() {
   hoverDeck = pickPane(pointer.x, pointer.y); // leaves the normalized position in ndc
   controller.setPointer(ndc.x, ndc.y, true);
   controller.setHoverDeck(hoverDeck);
-  setCursor(hoverDeck ? 'pointer' : 'default');
+  setCursor(hoverDeck && !controller.busy ? 'pointer' : 'default');
 }
 let cursor = 'default';
 function setCursor(c) { if (c !== cursor) { cursor = c; canvas.style.cursor = c; } }
