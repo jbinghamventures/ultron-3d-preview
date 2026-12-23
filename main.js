@@ -55,7 +55,7 @@ const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 50);
 
 // Framing presets. halfH / halfW are the half-extents (world units, model is 1 unit tall) that must fit.
 const MODES = {
-  'flash-hero': { label: 'Flash Homepage Hero (AutoPilot 1A)', target: new THREE.Vector3(0, 0.41, 0.05), fov: 28, halfH: 0.66, halfW: 0.60, surface: 'hero', minDist: 2.2 },
+  'flash-hero': { label: 'Flash Homepage Hero (AutoPilot 1A)', target: new THREE.Vector3(0, 0.41, 0.05), fov: 28, halfH: 0.66, halfW: 0.63, surface: 'hero', minDist: 2.2 },
   'herdr-tab':  { label: 'Herdr Side Tab', target: new THREE.Vector3(0, 0.47, 0.08), fov: 28, halfH: 0.60, halfW: 0.50, surface: 'herdr', minDist: 1.4 },
 };
 function normalizeMode(v) {
@@ -68,6 +68,7 @@ function normalizeMode(v) {
 let mode = normalizeMode(params.get('mode')) || normalizeMode(params.get('surface')) || 'flash-hero';
 const embed = params.get('embed') === '1' || params.get('embed') === 'true';
 if (embed) document.body.classList.add('embed');
+const HERO_EMBED = embed && TRANSPARENT; // sits inside a page hero: tighter, top-aligned framing
 
 // Canvas size and page rect, measured only when they can actually change (ResizeObserver / scroll / mode switch).
 // Nothing in the animation loop or the pointer handlers ever reads layout.
@@ -93,11 +94,17 @@ function frameCamera() {
   const s = MODES[mode];
   const aspect = view.w / view.h;
   const t = Math.tan(THREE.MathUtils.degToRad(s.fov / 2));
-  const dist = Math.max(s.minDist, s.halfH / t, s.halfW / (t * aspect));
+  const dist = Math.max(s.minDist, (HERO_EMBED && mode === 'flash-hero' ? 0.62 : s.halfH) / t, s.halfW / (t * aspect));
   camera.fov = s.fov;
   camera.aspect = aspect;
   camera.position.set(s.target.x, s.target.y + 0.02, s.target.z + dist);
   camera.lookAt(s.target);
+  if (HERO_EMBED && mode === 'flash-hero') {
+    // Page hero: seat Ultron just below the host's copy; spare height (tall phones) goes under the console, not above
+    // the head. A lens shift, so perspective, picking and motion are identical. 0.645 = head top (0.585) + breathing room.
+    const halfView = dist * t;
+    camera.setViewOffset(view.w, view.h, 0, (halfView - 0.645) / (2 * halfView) * view.h, view.w, view.h);
+  } else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
 
@@ -220,7 +227,7 @@ function setupConsole(root) {
 const PANE_LABEL_TEX = {
   Boardroom: './assets/pane_flow_your_ai_ceo.webp',
   ContentFactory: './assets/pane_flow_autopilot.webp',
-  Results: './assets/pane_flow_replace_scale.webp',
+  Results: './assets/pane_flow_replace_scale_v2.webp',
 };
 const paneLabelState = { loaded: 0, error: null };
 const texLoader = new THREE.TextureLoader();
@@ -468,13 +475,13 @@ const BREAKDOWN = {
     ],
   },
   Results: {
-    kicker: '03 · ROI', title: 'Replace & Scale',
-    sub: 'First-Dollar ROI, Time Back & AI-Native Velocity',
-    hook: 'Why Flash is the first dollar a CEO should spend before any other tool, agency, or hire.',
+    kicker: '03 · REPLACE & SCALE', title: 'Replace & Scale',
+    sub: 'One System, Time Back & AI-Native Velocity',
+    hook: 'Why Flash is the first move a CEO should make before adding another tool, agency, or hire.',
     pillars: [
       ['Replace Agencies & Tool Bloat', 'Consolidates scattered software subscriptions and outside agencies into one system you own.'],
       ['Reclaim Executive Time', 'Eliminates hours of coordination, manual handoffs, and managing contractors.'],
-      ['Scale Faster With Raw AI Mastery', 'Built with deep native understanding of how AI actually works so output compounds without adding payroll.'],
+      ['Scale Faster With Raw AI Mastery', 'Built with deep native understanding of how AI actually works so output compounds without adding headcount.'],
       ['Measurable Traction', 'Connects daily execution directly to pipeline, output velocity, and real business growth.'],
     ],
   },

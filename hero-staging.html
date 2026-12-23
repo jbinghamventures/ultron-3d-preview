@@ -15,25 +15,35 @@
   header { padding:26px clamp(20px, 4vw, 56px) 0; }
   header img { display:block; height:18px; width:auto; }
   main { flex:1; display:flex; flex-direction:column; min-height:0; }
-  .copy { position:relative; z-index:1; padding:clamp(24px, 4.5vh, 48px) 20px 0; text-align:center; }
+  .copy { padding:clamp(24px, 5svh, 48px) 24px 0; text-align:center; }
   h1 { margin:0; font:400 clamp(26px, 4vw, 52px)/1.14 "Krona One", Inter, sans-serif; letter-spacing:-.035em; text-wrap:balance; }
-  .sub { margin:16px auto 0; max-width:72ch; color:var(--muted); font-size:clamp(15px, 1.2vw, 17px); text-wrap:balance; }
-  .watch { display:inline-flex; align-items:center; gap:10px; margin-top:22px; padding:13px 22px 13px 18px; border:1px solid rgba(255,255,255,.10); border-radius:999px; background:#0c0f16; color:#f8fafc; font:inherit; font-size:15px; font-weight:600; line-height:1; cursor:pointer; box-shadow:0 0 0 1px rgba(59,130,246,.28); transition:background .2s, box-shadow .2s; }
+  .sub { margin:18px auto 0; max-width:72ch; color:var(--muted); font-size:clamp(15px, 1.2vw, 17px); text-wrap:balance; }
+  .watch { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:46px; margin-top:24px; padding:0 24px 0 20px; border:1px solid rgba(255,255,255,.10); border-radius:999px; background:#0c0f16; color:#f8fafc; font:inherit; font-size:15px; font-weight:600; line-height:1; cursor:pointer; box-shadow:0 0 0 1px rgba(59,130,246,.28); transition:background .2s, box-shadow .2s; }
   .watch:hover { background:#161b26; box-shadow:0 0 0 3px rgba(59,130,246,.30); }
   .watch svg { width:14px; height:14px; fill:#93c5fd; }
   :focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
-  .ultron { flex:1; display:block; width:100%; min-height:540px; border:0; background:transparent; }
+  .ultron { flex:1; display:block; width:100%; min-height:460px; border:0; background:transparent; }
 
-  /* Film: frosted smoked glass, opened in place over the hero */
-  .film { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; border:0; padding:20px; background:rgba(255,255,255,.18); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
-  .film[open] { display:grid; place-items:center; animation:fade .24s ease; }
+  /* Film: one smoked-glass frame with a separate Close pill below it, centered together over the frosted hero */
+  .film { --pad:24px; --gap:22px; --inset:8px; --close:46px; position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; border:0; padding:var(--pad); overflow:hidden; background:rgba(255,255,255,.24); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); }
+  .film[open] { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--gap); animation:fade .24s ease; }
   .film::backdrop { background:transparent; }
-  .frame { position:relative; width:min(1120px, 100%, calc((100svh - 128px) * 16 / 9)); padding:52px 14px 14px; border-radius:22px; background:rgba(12,15,22,.72); border:1px solid rgba(255,255,255,.12); box-shadow:0 30px 80px rgba(12,15,22,.28), inset 0 1px 0 rgba(147,197,253,.22); backdrop-filter:blur(22px) saturate(140%); -webkit-backdrop-filter:blur(22px) saturate(140%); }
+  .frame, .close { flex:none; border:1px solid rgba(255,255,255,.18); background:linear-gradient(160deg, rgba(18,22,31,.80), rgba(8,10,15,.86)); backdrop-filter:blur(22px) saturate(140%); -webkit-backdrop-filter:blur(22px) saturate(140%); }
+  .frame { width:min(1120px, 100%, calc((100svh - 2 * var(--pad) - var(--gap) - var(--close) - 2 * var(--inset)) * 16 / 9)); padding:var(--inset); border-radius:20px; box-shadow:inset 0 1px 0 rgba(191,219,254,.28), 0 0 0 1px rgba(12,15,22,.55), 0 0 64px rgba(59,130,246,.20), 0 24px 64px rgba(12,15,22,.24); }
   .frame video { display:block; width:100%; aspect-ratio:16 / 9; border-radius:12px; background:#05070b; }
-  .close { position:absolute; top:9px; right:12px; width:36px; height:36px; display:grid; place-items:center; border-radius:50%; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.08); color:#f8fafc; font-size:22px; line-height:1; cursor:pointer; }
-  .close:hover { background:rgba(255,255,255,.18); }
+  .close { display:inline-flex; align-items:center; justify-content:center; gap:10px; height:var(--close); padding:0 24px 0 20px; border-radius:999px; color:#f8fafc; font:inherit; font-size:15px; font-weight:600; line-height:1; cursor:pointer; box-shadow:inset 0 1px 0 rgba(191,219,254,.22), 0 0 0 1px rgba(12,15,22,.55), 0 8px 28px rgba(59,130,246,.16); transition:box-shadow .2s; }
+  .close:hover { box-shadow:inset 0 1px 0 rgba(191,219,254,.30), 0 0 0 3px rgba(59,130,246,.35), 0 8px 28px rgba(59,130,246,.20); }
+  .close svg { width:11px; height:11px; fill:none; stroke:#93c5fd; stroke-width:1.8; stroke-linecap:round; }
   @keyframes fade { from { opacity:0; } }
-  @media (max-width:600px) { .film { padding:12px; } .frame { padding:50px 8px 8px; border-radius:18px; } }
+  @media (max-width:600px) {
+    header { padding-top:24px; }
+    .copy { padding-top:clamp(28px, 34svh - 195px, 96px); }
+    h1 { font-size:clamp(26px, 7.7vw, 34px); }
+    .watch { min-height:48px; }
+    .ultron { min-height:380px; margin-top:clamp(10px, 13svh - 76px, 36px); }
+    .film { --pad:14px; --gap:20px; --inset:6px; --close:48px; }
+    .frame { border-radius:16px; } .frame video { border-radius:10px; }
+  }
   @media (prefers-reduced-motion:reduce) { .film[open] { animation:none; } }
 </style>
 </head>
@@ -50,9 +60,9 @@
 
 <dialog class="film" id="film" aria-label="Flash film">
   <div class="frame">
-    <button class="close" id="film-close" type="button" aria-label="Close film">&times;</button>
     <video id="film-video" src="./assets/trailer/flash-trailer-final.mp4" poster="./assets/trailer/flash-trailer-poster.jpg" preload="none" controls playsinline></video>
   </div>
+  <button class="close" id="film-close" type="button" aria-label="Close film" autofocus><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>Close</button>
 </dialog>
 
 <script>
@@ -61,7 +71,10 @@
   const stopFilm = () => { video.pause(); video.currentTime = 0; video.load(); }; // load() also stops the download and restores the poster
   const closeFilm = () => { stopFilm(); film.close(); };
   document.getElementById('film-close').addEventListener('click', closeFilm);
-  film.addEventListener('click', (e) => { if (e.target === film) closeFilm(); }); // outside the frame
+  // Backdrop: the press must start and end on it, so dragging the video's scrubber past the frame never closes the film.
+  let pressedBackdrop = false;
+  film.addEventListener('pointerdown', (e) => { pressedBackdrop = e.target === film; });
+  film.addEventListener('click', (e) => { if (e.target === film && pressedBackdrop) closeFilm(); });
   // Escape is closed by the browser, not by closeFilm(). 'cancel' is not always sent and 'close' is queued, so it can
   // arrive late on a busy page. Watching the open attribute catches every close path as soon as it happens.
   const stopIfClosed = () => { if (!film.open) stopFilm(); }; // the guard keeps a late event from stopping a reopened film
