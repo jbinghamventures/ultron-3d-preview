@@ -138,6 +138,7 @@ export const CLIPS = {
       Neck:       { pitch: K([[0, 0], [0.24, 1.4, 'easeOutCubic'], [0.40, 1.2, 'linear'], [0.85, 0, 'easeInOutCubic']]) },
       Head:       { pitch: K([[0, 0], [0.24, 3.2, 'easeOutCubic'], [0.40, 2.8, 'linear'], [0.85, 0, 'easeInOutCubic']]) },
     },
+    handClose: { R: K([[0, 0], [0.12, 0.25, 'easeOutCubic'], [0.26, 1.0, 'easeOutBack'], [0.42, 1.0, 'linear'], [0.62, 0.3, 'easeInOutSine'], [0.9, 0, 'easeInOutCubic']]) },
   },
 
   // Boardroom (left pane): right arm (viewer's left) reaches forward over the pane, then presses DOWN onto it.
@@ -153,9 +154,11 @@ export const CLIPS = {
       UpperArm_R: { pitch: K([[0, 0], [0.16, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
                     roll: K([[0, 0], [0.16, 0.0, 'linear'], [0.27, -7.0, 'easeInQuad'], [0.36, -7.0, 'linear'], [0.47, 0.0, 'easeOutCubic'], [0.64, 0, 'linear']]) },
       Elbow_R:    { pitch: K([[0, 0], [0.16, 16.0, 'easeOutCubic'], [0.27, 9.0, 'easeInQuad'], [0.36, 9.0, 'linear'], [0.47, 16.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
-      Wrist_R:    { roll: K([[0, 0], [0.14, -12.0, 'easeOutCubic'], [0.47, -12.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
-      Hand_R:     { pitch: K([[0, 0], [0.16, -4.0, 'easeOutCubic'], [0.27, -9.0, 'easeInQuad'], [0.36, -9.0, 'linear'], [0.47, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
+      Wrist_R:    { roll: K([[0, 0], [0.14, -12.0, 'easeOutCubic'], [0.47, -12.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
+                    pitch: K([[0, 0], [0.14, -3.0, 'easeOutCubic'], [0.27, -7.0, 'easeInQuad'], [0.37, -7.0, 'linear'], [0.50, -2.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
+      Hand_R:     { pitch: K([[0, 0], [0.16, -4.0, 'easeOutCubic'], [0.27, -11.0, 'easeInQuad'], [0.36, -11.0, 'linear'], [0.47, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
     },
+    handClose: { R: K([[0, 0], [0.08, 0.12, 'easeOutCubic'], [0.20, 0.72, 'easeInOutSine'], [0.27, 1.0, 'easeOutCubic'], [0.38, 1.0, 'linear'], [0.50, 0.45, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
   },
 
   // Content Factory (center pane): right arm reaches inward over the center pane, then presses DOWN onto it.
@@ -173,7 +176,9 @@ export const CLIPS = {
                     yaw: K([[0, 0], [0.16, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
       Elbow_R:    { pitch: K([[0, 0], [0.16, 22.0, 'easeOutCubic'], [0.27, 16.0, 'easeInQuad'], [0.36, 16.0, 'linear'], [0.47, 22.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
       Wrist_R:    { pitch: K([[0, 0], [0.14, -6.0, 'easeOutCubic'], [0.27, -10.0, 'easeInQuad'], [0.36, -10.0, 'linear'], [0.47, -6.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
+      Hand_R:     { pitch: K([[0, 0], [0.16, -4.0, 'easeOutCubic'], [0.27, -10.0, 'easeInQuad'], [0.36, -10.0, 'linear'], [0.47, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
     },
+    handClose: { R: K([[0, 0], [0.08, 0.12, 'easeOutCubic'], [0.20, 0.72, 'easeInOutSine'], [0.27, 1.0, 'easeOutCubic'], [0.38, 1.0, 'linear'], [0.50, 0.45, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
   },
 
   // Results (right pane): left arm (viewer's right) reaches forward over the pane, then presses DOWN onto it.
@@ -188,9 +193,11 @@ export const CLIPS = {
       UpperArm_L: { pitch: K([[0, 0], [0.16, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
                     roll: K([[0, 0], [0.16, 0.0, 'linear'], [0.27, 6.0, 'easeInQuad'], [0.36, 6.0, 'linear'], [0.47, 0.0, 'easeOutCubic'], [0.64, 0, 'linear']]) },
       Elbow_L:    { pitch: K([[0, 0], [0.16, 16.0, 'easeOutCubic'], [0.27, 9.0, 'easeInQuad'], [0.36, 9.0, 'linear'], [0.47, 16.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
-      Wrist_L:    { roll: K([[0, 0], [0.14, -12.0, 'easeOutCubic'], [0.47, -12.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
-      Hand_L:     { pitch: K([[0, 0], [0.16, -4.0, 'easeOutCubic'], [0.27, -9.0, 'easeInQuad'], [0.36, -9.0, 'linear'], [0.47, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
+      Wrist_L:    { roll: K([[0, 0], [0.14, -12.0, 'easeOutCubic'], [0.47, -12.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
+                    pitch: K([[0, 0], [0.14, -3.0, 'easeOutCubic'], [0.27, -7.0, 'easeInQuad'], [0.37, -7.0, 'linear'], [0.50, -2.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
+      Hand_L:     { pitch: K([[0, 0], [0.16, -4.0, 'easeOutCubic'], [0.27, -11.0, 'easeInQuad'], [0.36, -11.0, 'linear'], [0.47, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
     },
+    handClose: { L: K([[0, 0], [0.08, 0.12, 'easeOutCubic'], [0.20, 0.72, 'easeInOutSine'], [0.27, 1.0, 'easeOutCubic'], [0.38, 1.0, 'linear'], [0.50, 0.45, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
   },
 };
 
@@ -326,7 +333,55 @@ export class UltronInteractiveController {
       morphTargets: morphs,
       ok: !!rigNode && missing.length === 0 && duplicates.length === 0 && wrongParent.length === 0 && skinMatches,
     };
+    this._bindHandMorphs(root);
     return this.bind;
+  }
+
+  // Closed-hand click pose: morph targets HandClose_L / HandClose_R baked into the web GLB.
+  _bindHandMorphs(root) {
+    this.handMorphs = [];
+    root.traverse((o) => {
+      if (!o.isMesh || !o.morphTargetDictionary || !o.morphTargetInfluences) return;
+      const d = o.morphTargetDictionary;
+      if (d.HandClose_L === undefined && d.HandClose_R === undefined) return;
+      this.handMorphs.push({ mesh: o, L: d.HandClose_L, R: d.HandClose_R });
+    });
+    this.handClose = { L: 0, R: 0 };
+    this.handCloseFade = null;
+    this.bind.handMorphMeshes = this.handMorphs.length;
+    this.bind.handMorphNames = this.handMorphs.length ? Object.keys(this.handMorphs[0].mesh.morphTargetDictionary) : [];
+  }
+
+  _handCloseTargets() {
+    const out = { L: 0, R: 0 };
+    if (this.active && this.active.clip.handClose) {
+      for (const side of ['L', 'R']) {
+        const keys = this.active.clip.handClose[side];
+        if (keys) out[side] = sampleTrack(keys, this.active.t);
+      }
+    }
+    if (this.handCloseFade) {
+      const f = this.handCloseFade;
+      const w = 1 - Ease.easeInOutCubic(Math.min(1, f.t / f.dur));
+      if (w <= 0) this.handCloseFade = null;
+      else for (const side of ['L', 'R']) out[side] = Math.max(out[side], f.from[side] * w);
+    }
+    return out;
+  }
+
+  _applyHandClose() {
+    if (!this.handMorphs) return;
+    const tgt = this._handCloseTargets();
+    for (const side of ['L', 'R']) this.handClose[side] = THREE.MathUtils.clamp(tgt[side], 0, 1);
+    for (const h of this.handMorphs) {
+      if (h.L !== undefined) h.mesh.morphTargetInfluences[h.L] = this.handClose.L;
+      if (h.R !== undefined) h.mesh.morphTargetInfluences[h.R] = this.handClose.R;
+    }
+  }
+
+  handCloseState() {
+    return { L: +((this.handClose && this.handClose.L) || 0).toFixed(3), R: +((this.handClose && this.handClose.R) || 0).toFixed(3),
+      meshes: this.handMorphs ? this.handMorphs.length : 0, names: this.bind ? this.bind.handMorphNames : [] };
   }
 
   _inspectEyes(root) {
@@ -383,6 +438,7 @@ export class UltronInteractiveController {
   _start(name) {
     if (this.active) {
       if (this.active.clip.impactAt != null && !this.active.impacted) { this.active.impacted = true; this._emit('impact', this.active.name); }
+      if (this.handClose) this.handCloseFade = { from: { ...this.handClose }, t: 0, dur: CONFIG.deck.crossfadeSeconds };
       this.fadeOut = { offsets: this._sampleClip(this.active.clip, this.active.t), t: 0, dur: CONFIG.deck.crossfadeSeconds };
     }
     this.active = { name, t: 0, clip: CLIPS[name] };
@@ -469,6 +525,9 @@ export class UltronInteractiveController {
     } else if (this.fadeOut) {
       this.fadeOut = null;
     }
+
+    if (this.handCloseFade) this.handCloseFade.t += dt;
+    this._applyHandClose();
 
     // 4) Clamp and apply in hierarchy order
     this._apply(offsets);

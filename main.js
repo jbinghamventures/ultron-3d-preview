@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt/meshopt_decoder.module.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import {
   MODEL_URL, CONSOLE_URL, BONE_CONTRACT, DECKS, DECK_LABELS, UltronInteractiveController,
@@ -94,6 +95,22 @@ let consoleGroup = null;
 // World-units drop applied to the console group (console root sits at y 0.265 in the GLB).
 const CONSOLE_DROP_Y = Number(params.get('drop') ?? -0.19);
 const hud = document.getElementById('hud');
+
+// Console tilt toward the viewer (Joshua, Dec 22): the GLB root carries a 24 deg tilt; add CONSOLE_TILT_EXTRA_DEG
+// more about the console centre (root origin), then shift the console so it sits
+// slightly forward, keeping Ultron's hands clear of the raised back edge.
+const CONSOLE_TILT_BASE_DEG = 24;
+const CONSOLE_TILT_EXTRA_DEG = Number(params.get('tilt') ?? 24);
+const CONSOLE_TILT_DZ = Number(params.get('tiltz') ?? 0.03);
+const CONSOLE_TILT_DY = Number(params.get('tilty') ?? 0.0);
+function applyConsoleTilt(groot) {
+  const croot = groot.getObjectByName('Flash_Glass_Console_Root') || groot;
+  const extra = THREE.MathUtils.degToRad(CONSOLE_TILT_EXTRA_DEG);
+  croot.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), extra));
+  croot.position.z += CONSOLE_TILT_DZ;
+  croot.position.y += CONSOLE_TILT_DY;
+  croot.updateMatrixWorld(true);
+}
 
 // ---- console panes -----------------------------------------------------------
 const PANE_NODE = { Boardroom: 'Pane_Boardroom', ContentFactory: 'Pane_ContentFactory', Results: 'Pane_Results' };
@@ -328,6 +345,7 @@ const draco = new DRACOLoader();
 draco.setDecoderPath(new URL('./vendor/jsm/libs/draco/gltf/', import.meta.url).href);
 const loader = new GLTFLoader();
 loader.setDRACOLoader(draco);
+loader.setMeshoptDecoder(MeshoptDecoder); // web GLB uses EXT_meshopt_compression so the HandClose morph targets survive compression
 function loadModel(url) {
   return new Promise((resolve, reject) => loader.load(new URL(url, import.meta.url).href, resolve, undefined, reject));
 }
@@ -369,6 +387,7 @@ async function boot() {
   consoleGroup.name = 'Console_Lowered_Group';
   consoleGroup.add(cgltf.scene);
   consoleGroup.position.y = CONSOLE_DROP_Y;
+  applyConsoleTilt(cgltf.scene);
   scene.add(consoleGroup);
   setupConsole(cgltf.scene);
 
@@ -408,6 +427,8 @@ async function boot() {
     checked: () => ({ ...checked }),
     resetChecks,
     consoleDrop: () => CONSOLE_DROP_Y,
+    handClose: () => controller.handCloseState(),
+    consoleTiltDeg: () => { const r = consoleRoot && (consoleRoot.getObjectByName('Flash_Glass_Console_Root') || consoleRoot); if (!r) return null; const p = panes.Boardroom; const n = new THREE.Vector3(0, 1, 0).transformDirection(p.mesh.matrixWorld); return +(Math.acos(n.y) * 180 / Math.PI).toFixed(1); },
     stepFx: (dt) => { updateHighlights(dt); updateChecks(dt); updatePress(dt); },
     checkOpacity: (d) => (panes[d] && panes[d].check ? panes[d].check.material.opacity : null),
     envReady: () => envReady,
