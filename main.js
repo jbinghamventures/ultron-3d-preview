@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import {
   MODEL_URL, CONSOLE_URL, BONE_CONTRACT, DECKS, DECK_LABELS, UltronInteractiveController,
 } from './ultronInteractiveController.js';
@@ -20,20 +20,34 @@ renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
+// Dark studio look (matches the Flashbot master renders): deep obsidian backdrop +
+// the dark-studio HDRI v3 used by the earlier approved model-viewer page. The previous bright
+// RoomEnvironment + strong front key light washed the glossy black carbon into silver-gray.
+const BACKDROP = 0x060709;
+scene.background = new THREE.Color(BACKDROP);
+renderer.setClearColor(BACKDROP, 1);
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.9;
+let envReady = false;
+new HDRLoader().load(new URL('./studio_obsidian_v3.hdr', import.meta.url).href, (hdr) => {
+  hdr.mapping = THREE.EquirectangularReflectionMapping;
+  scene.environment = pmrem.fromEquirectangular(hdr).texture;
+  hdr.dispose();
+  envReady = true;
+});
+scene.environmentIntensity = 1.0;
 
-const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(2.5, 3.5, 4); scene.add(key);
-const rim = new THREE.DirectionalLight(0xdfe9ff, 1.2); rim.position.set(-3, 2.5, -3); scene.add(rim);
-const fill = new THREE.DirectionalLight(0xffffff, 0.35); fill.position.set(-2, 0.5, 3); scene.add(fill);
+// Subtle lighting: soft overhead key, crisp edge rims from behind, very low front fill.
+const key = new THREE.DirectionalLight(0xffffff, 0.55); key.position.set(1.5, 4.0, 2.0); scene.add(key);
+const rim = new THREE.DirectionalLight(0xdfe9ff, 1.6); rim.position.set(-3, 2.5, -3); scene.add(rim);
+const rimR = new THREE.DirectionalLight(0xdfe9ff, 1.1); rimR.position.set(3, 2.0, -3); scene.add(rimR);
+const fill = new THREE.DirectionalLight(0xffffff, 0.08); fill.position.set(-2, 0.5, 3); scene.add(fill);
 
 const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 50);
 
 // Framing presets. halfH / halfW are the half-extents (world units, model is 1 unit tall) that must fit.
 const MODES = {
-  'flash-hero': { label: 'Flash Homepage Hero (AutoPilot 1A)', target: new THREE.Vector3(0, 0.47, 0.05), fov: 28, halfH: 0.60, halfW: 0.60, surface: 'hero', minDist: 2.2 },
-  'herdr-tab':  { label: 'Herdr Side Tab', target: new THREE.Vector3(0, 0.66, 0.08), fov: 28, halfH: 0.40, halfW: 0.50, surface: 'herdr', minDist: 1.4 },
+  'flash-hero': { label: 'Flash Homepage Hero (AutoPilot 1A)', target: new THREE.Vector3(0, 0.41, 0.05), fov: 28, halfH: 0.66, halfW: 0.60, surface: 'hero', minDist: 2.2 },
+  'herdr-tab':  { label: 'Herdr Side Tab', target: new THREE.Vector3(0, 0.47, 0.08), fov: 28, halfH: 0.60, halfW: 0.50, surface: 'herdr', minDist: 1.4 },
 };
 function normalizeMode(v) {
   if (!v) return null;
@@ -76,6 +90,9 @@ function frameCamera() {
 let controller = null;
 let modelRoot = null;
 let consoleRoot = null;
+let consoleGroup = null;
+// World-units drop applied to the console group (console root sits at y 0.265 in the GLB).
+const CONSOLE_DROP_Y = Number(params.get('drop') ?? -0.19);
 const hud = document.getElementById('hud');
 
 // ---- console panes -----------------------------------------------------------
@@ -98,11 +115,127 @@ function setupConsole(root) {
     panes[d] = entry;
     paneMeshes.push(mesh);
     highlight[d] = 0;
+    addCheckOverlay(d);
   }
   // Glass on top should not block pane picking.
   const glass = root.getObjectByName('Console_Top_Glass');
   if (glass) glass.raycast = () => {};
 }
+
+
+// ---- green checkmark completion state per pane ----------------------------------
+const CHECK_COLOR = '#3BE89B';
+const checked = { Boardroom: false, ContentFactory: false, Results: false };
+const checkAnim = {};   // deck -> { t, on }
+let allPulse = null;    // { t } confirmation pulse when all 3 are checked
+
+function makeCheckTexture() {
+  const S = 512;
+  const c = document.createElement('canvas'); c.width = S; c.height = S;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, S, S);
+  // soft emerald completion wash across the pane
+  const wash = g.createRadialGradient(S / 2, S / 2, 30, S / 2, S / 2, S * 0.52);
+  wash.addColorStop(0, 'rgba(59,232,155,0.30)');
+  wash.addColorStop(0.7, 'rgba(59,232,155,0.12)');
+  wash.addColorStop(1, 'rgba(59,232,155,0.04)');
+  g.fillStyle = wash; g.fillRect(0, 0, S, S);
+  // sleek circular badge
+  const cx = S / 2, cy = S / 2, R = 118;
+  g.save();
+  g.shadowColor = 'rgba(59,232,155,0.95)'; g.shadowBlur = 42;
+  g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2);
+  g.fillStyle = 'rgba(6, 18, 13, 0.82)'; g.fill();
+  g.lineWidth = 9; g.strokeStyle = CHECK_COLOR; g.stroke();
+  g.restore();
+  // crisp checkmark
+  g.save();
+  g.shadowColor = 'rgba(59,232,155,0.9)'; g.shadowBlur = 18;
+  g.lineWidth = 24; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#7CFFC4';
+  g.beginPath(); g.moveTo(cx - 56, cy + 4); g.lineTo(cx - 14, cy + 46); g.lineTo(cx + 62, cy - 44); g.stroke();
+  g.restore();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return tex;
+}
+let checkTexture = null;
+
+function addCheckOverlay(d) {
+  const p = panes[d]; if (!p) return;
+  if (!checkTexture) checkTexture = makeCheckTexture();
+  // Pane local frame: flat in XZ, 0.30 wide (x) by 0.1875 deep (z). Overlay sits just above the smoked glass.
+  const geo = new THREE.PlaneGeometry(0.30, 0.1875);
+  const mat = new THREE.MeshBasicMaterial({
+    map: checkTexture, transparent: true, opacity: 0, depthWrite: false, toneMapped: false,
+    side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'Check_' + d;
+  mesh.rotation.x = -Math.PI / 2;
+  p.mesh.geometry.computeBoundingBox();
+  const pc = p.mesh.geometry.boundingBox.getCenter(new THREE.Vector3());
+  mesh.position.set(pc.x, pc.y + 0.0045, pc.z); // pane geometry is offset from its node origin
+  mesh.renderOrder = 5;
+  mesh.visible = false;
+  mesh.raycast = () => {};
+  p.mesh.add(mesh);
+  p.check = mesh;
+  checkAnim[d] = { t: 0, on: false };
+}
+
+function setChecked(d, on) {
+  if (!(d in checked)) return;
+  checked[d] = !!on;
+  if (checkAnim[d]) { checkAnim[d].on = !!on; checkAnim[d].t = 0; }
+  const btn = document.getElementById('deck-' + d);
+  if (btn) btn.classList.toggle('checked', !!on);
+}
+
+function resetChecks() {
+  for (const d of DECKS) setChecked(d, false);
+  allPulse = null;
+}
+
+function updateChecks(dt) {
+  const all = DECKS.every((d) => checked[d]);
+  if (all && !allPulse) allPulse = { t: 0 };
+  if (!all) allPulse = null;
+  if (allPulse) allPulse.t += dt;
+  for (const d of DECKS) {
+    const p = panes[d]; if (!p || !p.check) continue;
+    const a = checkAnim[d];
+    a.t += dt;
+    const cur = p.check.material.opacity;
+    const target = a.on ? 1 : 0;
+    const k = 1 - Math.exp(-dt / (a.on ? 0.10 : 0.18));
+    let op = cur + (target - cur) * k;
+    // pop-in scale with slight overshoot
+    let sc = 1;
+    if (a.on) {
+      const u = Math.min(1, a.t / 0.38);
+      const c1 = 1.4, c3 = c1 + 1;
+      sc = 0.55 + 0.45 * (1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2));
+    }
+    if (allPulse && a.on) {
+      const u = allPulse.t;
+      const pulse = u < 1.2 ? Math.sin(Math.PI * Math.min(1, u / 1.2)) : 0;
+      sc *= 1 + 0.08 * pulse;
+      op = Math.min(1, op + 0.0);
+      p.check.material.color.setRGB(1 + 0.35 * pulse, 1 + 0.35 * pulse, 1 + 0.35 * pulse);
+    } else {
+      p.check.material.color.setRGB(1, 1, 1);
+    }
+    p.check.material.opacity = op;
+    p.check.scale.set(sc, sc, 1);
+    p.check.visible = op > 0.01;
+    // subtle completion tint on the pane surface itself
+    if (a.on) {
+      p.mat.emissive.lerp(CHECK_EMISSIVE, 0.0);
+    }
+  }
+}
+const CHECK_EMISSIVE = new THREE.Color(CHECK_COLOR);
 
 function updateHighlights(dt) {
   for (const d of DECKS) {
@@ -157,7 +290,12 @@ async function boot() {
   }
   modelRoot = gltf.scene;
   scene.add(modelRoot);
-  scene.add(cgltf.scene);
+  // Lower the console substantially (Joshua, Dec 22): arms and hands rest above the panes.
+  consoleGroup = new THREE.Group();
+  consoleGroup.name = 'Console_Lowered_Group';
+  consoleGroup.add(cgltf.scene);
+  consoleGroup.position.y = CONSOLE_DROP_Y;
+  scene.add(consoleGroup);
   setupConsole(cgltf.scene);
 
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -192,6 +330,11 @@ async function boot() {
     setMode,
     triggerDeck,
     highlight: () => ({ ...highlight }),
+    checked: () => ({ ...checked }),
+    resetChecks,
+    consoleDrop: () => CONSOLE_DROP_Y,
+    checkOpacity: (d) => (panes[d] && panes[d].check ? panes[d].check.material.opacity : null),
+    envReady: () => envReady,
     boneWorld: (n) => { const b = controller.bones[n]; if (!b) return null; const v = new THREE.Vector3(); b.getWorldPosition(v); return v.toArray(); },
     paneScreen: (d) => {
       const p = panes[d]; if (!p) return null;
@@ -226,6 +369,7 @@ function pick(e) {
 function triggerDeck(d) {
   if (!controller) return;
   controller.triggerDeck(d);
+  setChecked(d, true); // stays checked until reset
 }
 
 function normFromEvent(e) {
@@ -269,6 +413,7 @@ function setMode(m, updateUrl = true) {
 }
 for (const b of document.querySelectorAll('.modes button')) b.addEventListener('click', () => setMode(b.dataset.mode));
 for (const d of DECKS) document.getElementById('deck-' + d).addEventListener('click', () => triggerDeck(d));
+document.getElementById('btn-reset').addEventListener('click', () => resetChecks());
 document.getElementById('btn-click').addEventListener('click', () => controller && controller.triggerClick());
 document.getElementById('toggle-idle').addEventListener('change', (e) => controller && controller.setIdleEnabled(e.target.checked));
 document.getElementById('toggle-look').addEventListener('change', (e) => controller && controller.setLookEnabled(e.target.checked));
@@ -280,6 +425,7 @@ window.addEventListener('message', (ev) => {
   if (m.type === 'ultron:tap') controller.triggerClick();
   if (m.type === 'ultron:mode') setMode(normalizeMode(m.mode), false);
   if (m.type === 'ultron:idle') controller.setIdleEnabled(!!m.enabled);
+  if (m.type === 'ultron:reset') resetChecks();
 });
 
 // ---- loop ----------------------------------------------------------------------
@@ -293,6 +439,7 @@ function loop() {
   if (controller) {
     controller.update(dt);
     updateHighlights(dt);
+    updateChecks(dt);
     frames++; fpsT += dt;
     if (fpsT > 0.5) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }
     const live = document.getElementById('live');

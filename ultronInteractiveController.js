@@ -36,11 +36,11 @@ const DEG = Math.PI / 180;
 export const CONFIG = {
   look: {
     // Total yaw/pitch at pointer edge (normalized pointer +-1), degrees.
-    yawMaxDeg: 22, pitchMaxDeg: 12,
+    yawMaxDeg: 26, pitchMaxDeg: 18,
     neckShare: 0.35, headShare: 0.65,
     // Hard clamps per bone (degrees), applied after all layers are summed.
-    neckYawClampDeg: 9, neckPitchClampDeg: 5,
-    headYawClampDeg: 16, headPitchClampDeg: 9,
+    neckYawClampDeg: 10, neckPitchClampDeg: 7,
+    headYawClampDeg: 18, headPitchClampDeg: 12,
     headRollClampDeg: 4,
     // Critically-damped spring (zeta = 1). omega in rad/s. Higher = snappier.
     omegaFollow: 9.0, zetaFollow: 1.0,
@@ -125,57 +125,62 @@ export const CLIPS = {
     },
   },
 
-  // Boardroom (left pane, formerly Overview in the prep scaffold): attentive acknowledgment — turns slightly toward the left deck (viewer's left),
-  // small nod, left forearm lifts a little as if presenting the Overview deck.
+  // Boardroom (left pane, lowered console): glances down-left and reaches forward with the right arm
+  // (viewer's left) so the hand comes down onto the Boardroom pane; tap accent at ~0.82 s. Within clamps.
   Boardroom: {
-    duration: 1.6,
+    duration: 2.0,
     tracks: {
-      Neck:       { yaw: K([[0, 0], [0.45, -2.8, 'easeInOutCubic'], [1.05, -2.8, 'linear'], [1.6, 0, 'easeInOutCubic']]),
-                    pitch: K([[0, 0], [0.45, 1.0, 'easeInOutCubic'], [1.05, 1.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Head:       { yaw: K([[0, 0], [0.45, -5.5, 'easeInOutCubic'], [1.05, -5.5, 'linear'], [1.6, 0, 'easeInOutCubic']]),
-                    pitch: K([[0, 0], [0.45, 2.2, 'easeInOutCubic'], [1.05, 2.2, 'linear'], [1.6, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.50, -1.5, 'easeInOutCubic'], [1.05, -1.5, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      UpperArm_R: { pitch: K([[0, 0], [0.55, 3.5, 'easeInOutCubic'], [1.10, 3.5, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Elbow_R:    { pitch: K([[0, 0], [0.55, 7.0, 'easeInOutCubic'], [1.10, 7.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Wrist_R:    { pitch: K([[0, 0], [0.60, 3.0, 'easeInOutCubic'], [1.10, 3.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Hand_R:     { roll: K([[0, 0], [0.60, 3.0, 'easeInOutCubic'], [1.10, 3.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
+      Neck:       { yaw: K([[0, 0], [0.50, -4.5, 'easeInOutCubic'], [1.40, -4.5, 'linear'], [2.0, 0, 'easeInOutCubic']]),
+                    pitch: K([[0, 0], [0.50, 3.5, 'easeInOutCubic'], [1.40, 3.5, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Head:       { yaw: K([[0, 0], [0.50, -8.5, 'easeInOutCubic'], [1.40, -8.5, 'linear'], [2.0, 0, 'easeInOutCubic']]),
+                    pitch: K([[0, 0], [0.50, 7.0, 'easeInOutCubic'], [0.82, 8.5, 'easeInOutSine'], [1.40, 7.0, 'easeInOutSine'], [2.0, 0, 'easeInOutCubic']]),
+                    roll: K([[0, 0], [0.55, -2.0, 'easeInOutCubic'], [1.40, -2.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Shoulder_R: { pitch: K([[0, 0], [0.62, 6.0, 'easeInOutCubic'], [1.40, 6.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      UpperArm_R: { pitch: K([[0, 0], [0.62, 14.0, 'easeInOutCubic'], [0.82, 12.5, 'easeInOutSine'], [1.02, 14.0, 'easeInOutSine'], [1.40, 14.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Elbow_R:    { pitch: K([[0, 0], [0.66, 16.0, 'easeInOutCubic'], [0.82, 14.0, 'easeInOutSine'], [1.02, 16.0, 'easeInOutSine'], [1.40, 16.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Wrist_R:    { roll: K([[0, 0], [0.70, -12.0, 'easeInOutCubic'], [1.40, -12.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Hand_R:     { pitch: K([[0, 0], [0.72, -4.0, 'easeInOutCubic'], [0.82, -9.0, 'easeOutQuad'], [1.02, -4.0, 'easeInOutSine'], [1.40, -4.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
     },
   },
 
-  // Content Factory (center pane, formerly Whiteboard in the prep scaffold): explaining — both forearms open slightly forward/out, head small tilt, tiny torso lean-in.
+  // Content Factory (center pane, lowered console): glances down and reaches inward with the right arm so
+  // the hand comes down onto the center pane; tap accent at ~0.84 s. Left arm lifts slightly for balance.
   ContentFactory: {
-    duration: 1.6,
+    duration: 2.0,
     tracks: {
-      Torso:      { pitch: K([[0, 0], [0.50, 1.0, 'easeInOutCubic'], [1.05, 1.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Neck:       { pitch: K([[0, 0], [0.40, -0.8, 'easeInOutCubic'], [1.05, -0.8, 'linear'], [1.6, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.50, 1.0, 'easeInOutCubic'], [1.05, 1.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Head:       { pitch: K([[0, 0], [0.40, -1.6, 'easeInOutCubic'], [1.05, -1.6, 'linear'], [1.6, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.50, 2.2, 'easeInOutCubic'], [1.05, 2.2, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      UpperArm_L: { pitch: K([[0, 0], [0.55, 4.0, 'easeInOutCubic'], [1.10, 4.0, 'linear'], [1.6, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.55, 2.5, 'easeInOutCubic'], [1.10, 2.5, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      UpperArm_R: { pitch: K([[0, 0], [0.55, 4.0, 'easeInOutCubic'], [1.10, 4.0, 'linear'], [1.6, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.55, 2.5, 'easeInOutCubic'], [1.10, 2.5, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Elbow_L:    { pitch: K([[0, 0], [0.60, 6.0, 'easeInOutCubic'], [1.10, 6.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Elbow_R:    { pitch: K([[0, 0], [0.60, 6.0, 'easeInOutCubic'], [1.10, 6.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Hand_L:     { roll: K([[0, 0], [0.65, -4.0, 'easeInOutCubic'], [1.10, -4.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Hand_R:     { roll: K([[0, 0], [0.65, 4.0, 'easeInOutCubic'], [1.10, 4.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
+      Torso:      { pitch: K([[0, 0], [0.55, 2.0, 'easeInOutCubic'], [1.40, 2.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Neck:       { pitch: K([[0, 0], [0.48, 3.2, 'easeInOutCubic'], [1.40, 3.2, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Head:       { pitch: K([[0, 0], [0.48, 7.5, 'easeInOutCubic'], [0.84, 9.0, 'easeInOutSine'], [1.40, 7.5, 'easeInOutSine'], [2.0, 0, 'easeInOutCubic']]) },
+      Shoulder_R: { pitch: K([[0, 0], [0.62, 6.0, 'easeInOutCubic'], [1.40, 6.0, 'linear'], [2.0, 0, 'easeInOutCubic']]),
+                    roll: K([[0, 0], [0.62, -6.0, 'easeInOutCubic'], [1.40, -6.0, 'linear'], [2.0, 0, 'easeInOutCubic']]),
+                    yaw: K([[0, 0], [0.62, 6.0, 'easeInOutCubic'], [1.40, 6.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      UpperArm_R: { pitch: K([[0, 0], [0.62, 14.0, 'easeInOutCubic'], [0.84, 12.5, 'easeInOutSine'], [1.04, 14.0, 'easeInOutSine'], [1.40, 14.0, 'linear'], [2.0, 0, 'easeInOutCubic']]),
+                    roll: K([[0, 0], [0.62, -14.0, 'easeInOutCubic'], [1.40, -14.0, 'linear'], [2.0, 0, 'easeInOutCubic']]),
+                    yaw: K([[0, 0], [0.62, 14.0, 'easeInOutCubic'], [1.40, 14.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Elbow_R:    { pitch: K([[0, 0], [0.66, 16.0, 'easeInOutCubic'], [0.84, 14.0, 'easeInOutSine'], [1.04, 16.0, 'easeInOutSine'], [1.40, 16.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Wrist_R:    { pitch: K([[0, 0], [0.70, -6.0, 'easeInOutCubic'], [0.84, -9.0, 'easeOutQuad'], [1.04, -6.0, 'easeInOutSine'], [1.40, -6.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Shoulder_L: { pitch: K([[0, 0], [0.60, 1.5, 'easeInOutCubic'], [1.40, 1.5, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      UpperArm_L: { pitch: K([[0, 0], [0.60, 3.5, 'easeInOutCubic'], [1.40, 3.5, 'linear'], [2.0, 0, 'easeInOutCubic']]),
+                    roll: K([[0, 0], [0.60, 3.0, 'easeInOutCubic'], [1.40, 3.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Elbow_L:    { pitch: K([[0, 0], [0.64, 5.0, 'easeInOutCubic'], [1.40, 5.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
     },
   },
 
-  // Results: confident present — turns slightly toward the right deck (viewer's right),
-  // forearm on the viewer's right lifts and opens palm, small approving nod.
+  // Results (right pane, lowered console): glances down-right and reaches forward with the left arm
+  // (viewer's right) so the hand comes down onto the Results pane; tap accent at ~0.82 s.
   Results: {
-    duration: 1.6,
+    duration: 2.0,
     tracks: {
-      Neck:       { yaw: K([[0, 0], [0.45, 2.8, 'easeInOutCubic'], [1.05, 2.8, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Head:       { yaw: K([[0, 0], [0.45, 5.5, 'easeInOutCubic'], [1.05, 5.5, 'linear'], [1.6, 0, 'easeInOutCubic']]),
-                    pitch: K([[0, 0], [0.30, 2.0, 'easeInOutCubic'], [0.55, 0.6, 'easeInOutSine'], [1.05, 0.6, 'linear'], [1.6, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.50, 1.5, 'easeInOutCubic'], [1.05, 1.5, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      UpperArm_L: { pitch: K([[0, 0], [0.55, 5.0, 'easeInOutCubic'], [1.10, 5.0, 'linear'], [1.6, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.55, 3.0, 'easeInOutCubic'], [1.10, 3.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Elbow_L:    { pitch: K([[0, 0], [0.55, 9.0, 'easeOutCubic'], [1.10, 9.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Wrist_L:    { pitch: K([[0, 0], [0.60, 3.0, 'easeInOutCubic'], [1.10, 3.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
-      Hand_L:     { roll: K([[0, 0], [0.65, 5.0, 'easeInOutCubic'], [1.10, 5.0, 'linear'], [1.6, 0, 'easeInOutCubic']]) },
+      Neck:       { yaw: K([[0, 0], [0.50, 4.5, 'easeInOutCubic'], [1.40, 4.5, 'linear'], [2.0, 0, 'easeInOutCubic']]),
+                    pitch: K([[0, 0], [0.50, 3.5, 'easeInOutCubic'], [1.40, 3.5, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Head:       { yaw: K([[0, 0], [0.50, 8.5, 'easeInOutCubic'], [1.40, 8.5, 'linear'], [2.0, 0, 'easeInOutCubic']]),
+                    pitch: K([[0, 0], [0.50, 7.0, 'easeInOutCubic'], [0.82, 8.5, 'easeInOutSine'], [1.40, 7.0, 'easeInOutSine'], [2.0, 0, 'easeInOutCubic']]),
+                    roll: K([[0, 0], [0.55, 2.0, 'easeInOutCubic'], [1.40, 2.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Shoulder_L: { pitch: K([[0, 0], [0.62, 6.0, 'easeInOutCubic'], [1.40, 6.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      UpperArm_L: { pitch: K([[0, 0], [0.62, 14.0, 'easeInOutCubic'], [0.82, 12.5, 'easeInOutSine'], [1.02, 14.0, 'easeInOutSine'], [1.40, 14.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Elbow_L:    { pitch: K([[0, 0], [0.66, 16.0, 'easeInOutCubic'], [0.82, 14.0, 'easeInOutSine'], [1.02, 16.0, 'easeInOutSine'], [1.40, 16.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Wrist_L:    { roll: K([[0, 0], [0.70, -12.0, 'easeInOutCubic'], [1.40, -12.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
+      Hand_L:     { pitch: K([[0, 0], [0.72, -4.0, 'easeInOutCubic'], [0.82, -9.0, 'easeOutQuad'], [1.02, -4.0, 'easeInOutSine'], [1.40, -4.0, 'linear'], [2.0, 0, 'easeInOutCubic']]) },
     },
   },
 };
