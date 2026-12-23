@@ -98,6 +98,7 @@ export const Ease = {
   easeInQuad: (t) => t * t,
   easeOutQuad: (t) => 1 - (1 - t) * (1 - t),
   easeInOutSine: (t) => -(Math.cos(Math.PI * t) - 1) / 2,
+  easeOutSine: (t) => Math.sin((Math.PI * t) / 2),
   // gentle overshoot for the "tap" accent
   easeOutBack: (t) => { const c1 = 1.2, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); },
 };
@@ -129,6 +130,7 @@ const K = (arr) => arr.map(([t, v, ease]) => ({ t, v, ease }));
 
 export const CLIPS = {
   // Generic pointer tap on the hero (not on a deck): subtle right-arm acknowledgment + brief nod.
+  // Uses the same staged finger shape as the pane clicks (index + thumb lead, other fingers follow ~75 ms later).
   Click: {
     duration: 0.9,
     tracks: {
@@ -139,66 +141,83 @@ export const CLIPS = {
       Neck:       { pitch: K([[0, 0], [0.24, 1.4, 'easeOutCubic'], [0.40, 1.2, 'linear'], [0.85, 0, 'easeInOutCubic']]) },
       Head:       { pitch: K([[0, 0], [0.24, 3.2, 'easeOutCubic'], [0.40, 2.8, 'linear'], [0.85, 0, 'easeInOutCubic']]) },
     },
-    handClose: { R: K([[0, 0], [0.12, 0.25, 'easeOutCubic'], [0.26, 1.0, 'easeOutBack'], [0.42, 1.0, 'linear'], [0.62, 0.3, 'easeInOutSine'], [0.9, 0, 'easeInOutCubic']]) },
+    handLead:   { R: K([[0, 0], [0.12, 0.45, 'easeOutCubic'], [0.26, 1.0, 'easeOutCubic'], [0.42, 1.0, 'linear'], [0.80, 0, 'easeInOutSine'], [0.9, 0, 'linear']]) },
+    handFollow: { R: K([[0, 0], [0.195, 0, 'linear'], [0.30, 1.0, 'easeInOutSine'], [0.42, 1.0, 'linear'], [0.62, 0.35, 'easeInOutSine'], [0.86, 0, 'easeInOutCubic'], [0.9, 0, 'linear']]) },
   },
 
-  // Boardroom (left pane): right arm (viewer's left) reaches forward over the pane, then presses DOWN onto it.
-  // Elbow +pitch raises the hand, so the press LOWERS elbow pitch (16 -> 9) while the upper arm rolls inward.
+  // ---- Human-like pane click (Dec 23, 2026) --------------------------------------------------
+  // Phases (seconds from click):
+  //   0.000-0.110  anticipation: arm glides to a poised hover just above the pane, head/neck tilt toward it,
+  //                wrist lifts slightly (cocked poise), index + thumb begin pre-shaping (HandLead).
+  //   0.110-0.235  press: crisp downward wrist/hand rotation onto the pane; index + thumb lead the curl,
+  //                middle/ring/pinky follow ~75 ms behind (HandFollow). Impact (checkmark + ripple + dip) at 0.235.
+  //   0.235-0.300  brief contact hold.
+  //   0.300-0.640  soft release: eased lift-off, fingers uncurl softly (follow relaxes first) back to idle.
+  // Wrist pronation: subtle roll on Wrist_* during anticipation, settling through the press.
+
+  // Your AI CEO (left pane): right arm (viewer's left).
   Boardroom: {
-    duration: 0.64, impactAt: 0.27, deck: true, arm: 'R',
+    duration: 0.64, impactAt: 0.235, deck: true, arm: 'R',
     tracks: {
-      Neck:       { yaw: K([[0, 0], [0.16, -4.0, 'easeOutCubic'], [0.40, -4.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
-                    pitch: K([[0, 0], [0.16, 3.0, 'easeOutCubic'], [0.27, 4.0, 'easeInOutSine'], [0.40, 3.0, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
-      Head:       { yaw: K([[0, 0], [0.16, -8.0, 'easeOutCubic'], [0.40, -8.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
-                    pitch: K([[0, 0], [0.16, 6.5, 'easeOutCubic'], [0.27, 8.5, 'easeInOutSine'], [0.40, 6.5, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
-      Shoulder_R: { pitch: K([[0, 0], [0.16, 3.0, 'easeOutCubic'], [0.40, 3.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
-      UpperArm_R: { pitch: K([[0, 0], [0.16, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.16, 0.0, 'linear'], [0.27, -7.0, 'easeInQuad'], [0.36, -7.0, 'linear'], [0.47, 0.0, 'easeOutCubic'], [0.64, 0, 'linear']]) },
-      Elbow_R:    { pitch: K([[0, 0], [0.16, 16.0, 'easeOutCubic'], [0.27, 9.0, 'easeInQuad'], [0.36, 9.0, 'linear'], [0.47, 16.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
-      Wrist_R:    { roll: K([[0, 0], [0.14, -12.0, 'easeOutCubic'], [0.47, -12.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
-                    pitch: K([[0, 0], [0.14, -3.0, 'easeOutCubic'], [0.27, -7.0, 'easeInQuad'], [0.37, -7.0, 'linear'], [0.50, -2.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
-      Hand_R:     { pitch: K([[0, 0], [0.16, -4.0, 'easeOutCubic'], [0.27, -11.0, 'easeInQuad'], [0.36, -11.0, 'linear'], [0.47, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
+      Neck:       { yaw: K([[0, 0], [0.11, -4.0, 'easeOutCubic'], [0.40, -4.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
+                    pitch: K([[0, 0], [0.11, 3.0, 'easeOutCubic'], [0.235, 4.0, 'easeInOutSine'], [0.34, 3.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
+      Head:       { yaw: K([[0, 0], [0.11, -8.0, 'easeOutCubic'], [0.40, -8.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
+                    pitch: K([[0, 0], [0.11, 6.5, 'easeOutCubic'], [0.235, 8.5, 'easeInOutSine'], [0.34, 6.5, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
+      Shoulder_R: { pitch: K([[0, 0], [0.11, 3.0, 'easeOutCubic'], [0.40, 3.0, 'linear'], [0.64, 0, 'easeInOutSine']]) },
+      UpperArm_R: { pitch: K([[0, 0], [0.11, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
+                    roll: K([[0, 0], [0.11, 0.5, 'easeOutCubic'], [0.235, -7.0, 'easeInQuad'], [0.30, -7.0, 'linear'], [0.46, 0.0, 'easeOutCubic'], [0.64, 0, 'linear']]) },
+      Elbow_R:    { pitch: K([[0, 0], [0.11, 17.0, 'easeOutCubic'], [0.235, 9.0, 'easeInQuad'], [0.30, 9.0, 'linear'], [0.46, 16.5, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]) },
+      Wrist_R:    { roll: K([[0, 0], [0.11, -13.0, 'easeOutCubic'], [0.235, -9.0, 'easeInOutSine'], [0.32, -9.0, 'linear'], [0.50, -12.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]),
+                    pitch: K([[0, 0], [0.11, -5.0, 'easeOutCubic'], [0.235, -8.0, 'easeInQuad'], [0.30, -8.0, 'linear'], [0.48, -2.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]) },
+      Hand_R:     { pitch: K([[0, 0], [0.11, -6.0, 'easeOutCubic'], [0.235, -12.0, 'easeInQuad'], [0.30, -12.0, 'linear'], [0.46, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]),
+                    roll: K([[0, 0], [0.11, -2.5, 'easeOutCubic'], [0.235, 1.5, 'easeInOutSine'], [0.46, -1.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
     },
-    handClose: { R: K([[0, 0], [0.08, 0.12, 'easeOutCubic'], [0.20, 0.72, 'easeInOutSine'], [0.27, 1.0, 'easeOutCubic'], [0.38, 1.0, 'linear'], [0.50, 0.45, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
+    handLead:   { R: K([[0, 0], [0.11, 0.60, 'easeOutCubic'], [0.235, 1.0, 'easeOutCubic'], [0.30, 1.0, 'linear'], [0.52, 0.30, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
+    handFollow: { R: K([[0, 0], [0.075, 0, 'linear'], [0.185, 0.50, 'easeInOutSine'], [0.235, 0.92, 'easeOutCubic'], [0.30, 1.0, 'easeOutSine'], [0.44, 0.40, 'easeInOutSine'], [0.62, 0, 'easeInOutSine'], [0.64, 0, 'linear']]) },
   },
 
-  // Content Factory (center pane): right arm reaches inward over the center pane, then presses DOWN onto it.
+  // AutoPilot (center pane): right arm reaches inward over the center pane.
   ContentFactory: {
-    duration: 0.64, impactAt: 0.27, deck: true, arm: 'R',
+    duration: 0.64, impactAt: 0.235, deck: true, arm: 'R',
     tracks: {
-      Torso:      { pitch: K([[0, 0], [0.16, 1.5, 'easeOutCubic'], [0.40, 1.5, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
-      Neck:       { pitch: K([[0, 0], [0.16, 3.0, 'easeOutCubic'], [0.40, 3.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
-      Head:       { pitch: K([[0, 0], [0.16, 7.0, 'easeOutCubic'], [0.27, 9.0, 'easeInOutSine'], [0.40, 7.0, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
-      Shoulder_R: { pitch: K([[0, 0], [0.16, 6.0, 'easeOutCubic'], [0.40, 6.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.16, -6.0, 'easeOutCubic'], [0.40, -6.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
-                    yaw: K([[0, 0], [0.16, 6.0, 'easeOutCubic'], [0.40, 6.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
-      UpperArm_R: { pitch: K([[0, 0], [0.16, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.16, -14.0, 'easeOutCubic'], [0.27, -15.0, 'easeInQuad'], [0.36, -15.0, 'linear'], [0.47, -14.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]),
-                    yaw: K([[0, 0], [0.16, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
-      Elbow_R:    { pitch: K([[0, 0], [0.16, 22.0, 'easeOutCubic'], [0.27, 16.0, 'easeInQuad'], [0.36, 16.0, 'linear'], [0.47, 22.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
-      Wrist_R:    { pitch: K([[0, 0], [0.14, -6.0, 'easeOutCubic'], [0.27, -10.0, 'easeInQuad'], [0.36, -10.0, 'linear'], [0.47, -6.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
-      Hand_R:     { pitch: K([[0, 0], [0.16, -4.0, 'easeOutCubic'], [0.27, -10.0, 'easeInQuad'], [0.36, -10.0, 'linear'], [0.47, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
+      Torso:      { pitch: K([[0, 0], [0.11, 1.5, 'easeOutCubic'], [0.40, 1.5, 'linear'], [0.64, 0, 'easeInOutSine']]) },
+      Neck:       { pitch: K([[0, 0], [0.11, 3.0, 'easeOutCubic'], [0.40, 3.0, 'linear'], [0.64, 0, 'easeInOutSine']]) },
+      Head:       { pitch: K([[0, 0], [0.11, 7.0, 'easeOutCubic'], [0.235, 9.0, 'easeInOutSine'], [0.34, 7.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
+      Shoulder_R: { pitch: K([[0, 0], [0.11, 6.0, 'easeOutCubic'], [0.40, 6.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
+                    roll: K([[0, 0], [0.11, -6.0, 'easeOutCubic'], [0.40, -6.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
+                    yaw: K([[0, 0], [0.11, 6.0, 'easeOutCubic'], [0.40, 6.0, 'linear'], [0.64, 0, 'easeInOutSine']]) },
+      UpperArm_R: { pitch: K([[0, 0], [0.11, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
+                    roll: K([[0, 0], [0.11, -14.0, 'easeOutCubic'], [0.235, -15.0, 'easeInQuad'], [0.30, -15.0, 'linear'], [0.46, -14.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]),
+                    yaw: K([[0, 0], [0.11, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutSine']]) },
+      Elbow_R:    { pitch: K([[0, 0], [0.11, 23.0, 'easeOutCubic'], [0.235, 16.0, 'easeInQuad'], [0.30, 16.0, 'linear'], [0.46, 22.5, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]) },
+      Wrist_R:    { roll: K([[0, 0], [0.11, -6.0, 'easeOutCubic'], [0.235, -2.5, 'easeInOutSine'], [0.32, -2.5, 'linear'], [0.50, -5.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]),
+                    pitch: K([[0, 0], [0.11, -7.5, 'easeOutCubic'], [0.235, -11.0, 'easeInQuad'], [0.30, -11.0, 'linear'], [0.46, -6.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]) },
+      Hand_R:     { pitch: K([[0, 0], [0.11, -6.0, 'easeOutCubic'], [0.235, -11.0, 'easeInQuad'], [0.30, -11.0, 'linear'], [0.46, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]),
+                    roll: K([[0, 0], [0.11, -2.5, 'easeOutCubic'], [0.235, 1.5, 'easeInOutSine'], [0.46, -1.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
     },
-    handClose: { R: K([[0, 0], [0.08, 0.12, 'easeOutCubic'], [0.20, 0.72, 'easeInOutSine'], [0.27, 1.0, 'easeOutCubic'], [0.38, 1.0, 'linear'], [0.50, 0.45, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
+    handLead:   { R: K([[0, 0], [0.11, 0.60, 'easeOutCubic'], [0.235, 1.0, 'easeOutCubic'], [0.30, 1.0, 'linear'], [0.52, 0.30, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
+    handFollow: { R: K([[0, 0], [0.075, 0, 'linear'], [0.185, 0.50, 'easeInOutSine'], [0.235, 0.92, 'easeOutCubic'], [0.30, 1.0, 'easeOutSine'], [0.44, 0.40, 'easeInOutSine'], [0.62, 0, 'easeInOutSine'], [0.64, 0, 'linear']]) },
   },
 
-  // Results (right pane): left arm (viewer's right) reaches forward over the pane, then presses DOWN onto it.
+  // Replace & Scale (right pane): left arm (viewer's right).
   Results: {
-    duration: 0.64, impactAt: 0.27, deck: true, arm: 'L',
+    duration: 0.64, impactAt: 0.235, deck: true, arm: 'L',
     tracks: {
-      Neck:       { yaw: K([[0, 0], [0.16, 4.0, 'easeOutCubic'], [0.40, 4.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
-                    pitch: K([[0, 0], [0.16, 3.0, 'easeOutCubic'], [0.27, 4.0, 'easeInOutSine'], [0.40, 3.0, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
-      Head:       { yaw: K([[0, 0], [0.16, 8.0, 'easeOutCubic'], [0.40, 8.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
-                    pitch: K([[0, 0], [0.16, 6.5, 'easeOutCubic'], [0.27, 8.5, 'easeInOutSine'], [0.40, 6.5, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
-      Shoulder_L: { pitch: K([[0, 0], [0.16, 3.0, 'easeOutCubic'], [0.40, 3.0, 'linear'], [0.64, 0, 'easeInOutCubic']]) },
-      UpperArm_L: { pitch: K([[0, 0], [0.16, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
-                    roll: K([[0, 0], [0.16, 0.0, 'linear'], [0.27, 6.0, 'easeInQuad'], [0.36, 6.0, 'linear'], [0.47, 0.0, 'easeOutCubic'], [0.64, 0, 'linear']]) },
-      Elbow_L:    { pitch: K([[0, 0], [0.16, 16.0, 'easeOutCubic'], [0.27, 9.0, 'easeInQuad'], [0.36, 9.0, 'linear'], [0.47, 16.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
-      Wrist_L:    { roll: K([[0, 0], [0.14, -12.0, 'easeOutCubic'], [0.47, -12.0, 'linear'], [0.64, 0, 'easeInOutCubic']]),
-                    pitch: K([[0, 0], [0.14, -3.0, 'easeOutCubic'], [0.27, -7.0, 'easeInQuad'], [0.37, -7.0, 'linear'], [0.50, -2.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
-      Hand_L:     { pitch: K([[0, 0], [0.16, -4.0, 'easeOutCubic'], [0.27, -11.0, 'easeInQuad'], [0.36, -11.0, 'linear'], [0.47, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutCubic']]) },
+      Neck:       { yaw: K([[0, 0], [0.11, 4.0, 'easeOutCubic'], [0.40, 4.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
+                    pitch: K([[0, 0], [0.11, 3.0, 'easeOutCubic'], [0.235, 4.0, 'easeInOutSine'], [0.34, 3.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
+      Head:       { yaw: K([[0, 0], [0.11, 8.0, 'easeOutCubic'], [0.40, 8.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
+                    pitch: K([[0, 0], [0.11, 6.5, 'easeOutCubic'], [0.235, 8.5, 'easeInOutSine'], [0.34, 6.5, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
+      Shoulder_L: { pitch: K([[0, 0], [0.11, 3.0, 'easeOutCubic'], [0.40, 3.0, 'linear'], [0.64, 0, 'easeInOutSine']]) },
+      UpperArm_L: { pitch: K([[0, 0], [0.11, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
+                    roll: K([[0, 0], [0.11, -0.5, 'easeOutCubic'], [0.235, 6.0, 'easeInQuad'], [0.30, 6.0, 'linear'], [0.46, 0.0, 'easeOutCubic'], [0.64, 0, 'linear']]) },
+      Elbow_L:    { pitch: K([[0, 0], [0.11, 17.0, 'easeOutCubic'], [0.235, 9.0, 'easeInQuad'], [0.30, 9.0, 'linear'], [0.46, 16.5, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]) },
+      Wrist_L:    { roll: K([[0, 0], [0.11, -13.0, 'easeOutCubic'], [0.235, -9.0, 'easeInOutSine'], [0.32, -9.0, 'linear'], [0.50, -12.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]),
+                    pitch: K([[0, 0], [0.11, -5.0, 'easeOutCubic'], [0.235, -8.0, 'easeInQuad'], [0.30, -8.0, 'linear'], [0.48, -2.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]) },
+      Hand_L:     { pitch: K([[0, 0], [0.11, -6.0, 'easeOutCubic'], [0.235, -12.0, 'easeInQuad'], [0.30, -12.0, 'linear'], [0.46, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]),
+                    roll: K([[0, 0], [0.11, 2.5, 'easeOutCubic'], [0.235, -1.5, 'easeInOutSine'], [0.46, 1.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
     },
-    handClose: { L: K([[0, 0], [0.08, 0.12, 'easeOutCubic'], [0.20, 0.72, 'easeInOutSine'], [0.27, 1.0, 'easeOutCubic'], [0.38, 1.0, 'linear'], [0.50, 0.45, 'easeInOutSine'], [0.64, 0, 'easeInOutCubic']]) },
+    handLead:   { L: K([[0, 0], [0.11, 0.60, 'easeOutCubic'], [0.235, 1.0, 'easeOutCubic'], [0.30, 1.0, 'linear'], [0.52, 0.30, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
+    handFollow: { L: K([[0, 0], [0.075, 0, 'linear'], [0.185, 0.50, 'easeInOutSine'], [0.235, 0.92, 'easeOutCubic'], [0.30, 1.0, 'easeOutSine'], [0.44, 0.40, 'easeInOutSine'], [0.62, 0, 'easeInOutSine'], [0.64, 0, 'linear']]) },
   },
 };
 
@@ -338,50 +357,74 @@ export class UltronInteractiveController {
     return this.bind;
   }
 
-  // Closed-hand click pose: morph targets HandClose_L / HandClose_R baked into the web GLB.
+  // Staged hand click morphs (Dec 23, 2026): HandLead_L/R (index + thumb lead into the tap shape) and
+  // HandFollow_L/R (middle/ring/pinky curl, driven ~75 ms behind). lead=1 & follow=1 == the previous closed-hand
+  // contact pose. Falls back to the older single HandClose_L/R targets if an older web GLB is loaded.
   _bindHandMorphs(root) {
     this.handMorphs = [];
     root.traverse((o) => {
       if (!o.isMesh || !o.morphTargetDictionary || !o.morphTargetInfluences) return;
       const d = o.morphTargetDictionary;
-      if (d.HandClose_L === undefined && d.HandClose_R === undefined) return;
-      this.handMorphs.push({ mesh: o, L: d.HandClose_L, R: d.HandClose_R });
+      const hasStaged = d.HandLead_L !== undefined || d.HandLead_R !== undefined;
+      const hasClose = d.HandClose_L !== undefined || d.HandClose_R !== undefined;
+      if (!hasStaged && !hasClose) return;
+      this.handMorphs.push({ mesh: o, staged: hasStaged,
+        leadL: d.HandLead_L, leadR: d.HandLead_R, followL: d.HandFollow_L, followR: d.HandFollow_R,
+        L: d.HandClose_L, R: d.HandClose_R });
     });
     this.handClose = { L: 0, R: 0 };
+    this.handStage = { lead: { L: 0, R: 0 }, follow: { L: 0, R: 0 } };
     this.handCloseFade = null;
     this.bind.handMorphMeshes = this.handMorphs.length;
     this.bind.handMorphNames = this.handMorphs.length ? Object.keys(this.handMorphs[0].mesh.morphTargetDictionary) : [];
   }
 
-  _handCloseTargets() {
-    const out = { L: 0, R: 0 };
-    if (this.active && this.active.clip.handClose) {
+  _handTargets() {
+    const lead = { L: 0, R: 0 }, follow = { L: 0, R: 0 };
+    if (this.active) {
+      const c = this.active.clip;
       for (const side of ['L', 'R']) {
-        const keys = this.active.clip.handClose[side];
-        if (keys) out[side] = sampleTrack(keys, this.active.t);
+        if (c.handLead && c.handLead[side]) lead[side] = sampleTrack(c.handLead[side], this.active.t);
+        if (c.handFollow && c.handFollow[side]) follow[side] = sampleTrack(c.handFollow[side], this.active.t);
+        if (c.handClose && c.handClose[side]) { const v = sampleTrack(c.handClose[side], this.active.t); lead[side] = v; follow[side] = v; }
       }
     }
     if (this.handCloseFade) {
       const f = this.handCloseFade;
       const w = 1 - Ease.easeInOutCubic(Math.min(1, f.t / f.dur));
       if (w <= 0) this.handCloseFade = null;
-      else for (const side of ['L', 'R']) out[side] = Math.max(out[side], f.from[side] * w);
+      else for (const side of ['L', 'R']) { lead[side] = Math.max(lead[side], f.lead[side] * w); follow[side] = Math.max(follow[side], f.follow[side] * w); }
     }
-    return out;
+    return { lead, follow };
   }
 
   _applyHandClose() {
     if (!this.handMorphs) return;
-    const tgt = this._handCloseTargets();
-    for (const side of ['L', 'R']) this.handClose[side] = THREE.MathUtils.clamp(tgt[side], 0, 1);
+    const { lead, follow } = this._handTargets();
+    for (const side of ['L', 'R']) {
+      this.handStage.lead[side] = THREE.MathUtils.clamp(lead[side], 0, 1);
+      this.handStage.follow[side] = THREE.MathUtils.clamp(follow[side], 0, 1);
+      this.handClose[side] = Math.max(this.handStage.lead[side], this.handStage.follow[side]);
+    }
     for (const h of this.handMorphs) {
-      if (h.L !== undefined) h.mesh.morphTargetInfluences[h.L] = this.handClose.L;
-      if (h.R !== undefined) h.mesh.morphTargetInfluences[h.R] = this.handClose.R;
+      const inf = h.mesh.morphTargetInfluences;
+      for (const side of ['L', 'R']) {
+        if (h.staged) {
+          const li = side === 'L' ? h.leadL : h.leadR, fi = side === 'L' ? h.followL : h.followR;
+          if (li !== undefined) inf[li] = this.handStage.lead[side];
+          if (fi !== undefined) inf[fi] = this.handStage.follow[side];
+        } else {
+          const ci = side === 'L' ? h.L : h.R;
+          if (ci !== undefined) inf[ci] = this.handClose[side];
+        }
+      }
     }
   }
 
   handCloseState() {
+    const st = this.handStage || { lead: { L: 0, R: 0 }, follow: { L: 0, R: 0 } };
     return { L: +((this.handClose && this.handClose.L) || 0).toFixed(3), R: +((this.handClose && this.handClose.R) || 0).toFixed(3),
+      lead: { L: +st.lead.L.toFixed(3), R: +st.lead.R.toFixed(3) }, follow: { L: +st.follow.L.toFixed(3), R: +st.follow.R.toFixed(3) },
       meshes: this.handMorphs ? this.handMorphs.length : 0, names: this.bind ? this.bind.handMorphNames : [] };
   }
 
@@ -439,7 +482,7 @@ export class UltronInteractiveController {
   _start(name) {
     if (this.active) {
       if (this.active.clip.impactAt != null && !this.active.impacted) { this.active.impacted = true; this._emit('impact', this.active.name); }
-      if (this.handClose) this.handCloseFade = { from: { ...this.handClose }, t: 0, dur: CONFIG.deck.crossfadeSeconds };
+      if (this.handStage) this.handCloseFade = { lead: { ...this.handStage.lead }, follow: { ...this.handStage.follow }, t: 0, dur: CONFIG.deck.crossfadeSeconds };
       this.fadeOut = { offsets: this._sampleClip(this.active.clip, this.active.t), t: 0, dur: CONFIG.deck.crossfadeSeconds };
     }
     this.active = { name, t: 0, clip: CLIPS[name] };

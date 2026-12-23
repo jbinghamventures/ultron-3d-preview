@@ -14,7 +14,7 @@ import {
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('stage');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: params.get('capture') === '1' }); // zero-copy swaps by default; ?capture=1 only for screenshot scripts
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
@@ -70,7 +70,9 @@ function resize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
-window.addEventListener('resize', resize);
+function onViewportChange() { resize(); frameCamera(); refreshCanvasRect(); }
+window.addEventListener('resize', onViewportChange);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
 
 function frameCamera() {
   const s = MODES[mode];
@@ -110,6 +112,21 @@ function applyConsoleTilt(groot) {
   croot.position.z += CONSOLE_TILT_DZ;
   croot.position.y += CONSOLE_TILT_DY;
   croot.updateMatrixWorld(true);
+}
+
+// Texture sharpness (Dec 23, 2026): Ultron's 4K maps were left at anisotropy 1, which blurs the carbon weave and
+// armor detail at grazing angles. Raise every material texture on the model to the GPU max (capped at 16).
+function applyUltronAnisotropy(root) {
+  const max = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+  const slots = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'clearcoatMap', 'clearcoatRoughnessMap', 'clearcoatNormalMap', 'emissiveMap', 'aoMap'];
+  let n = 0;
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+      for (const k of slots) { const t = m[k]; if (t && t.isTexture && t.anisotropy !== max) { t.anisotropy = max; t.needsUpdate = true; n++; } }
+    }
+  });
+  window.__ULTRON_ANISO__ = { max, applied: n };
 }
 
 // ---- console panes -----------------------------------------------------------
@@ -494,6 +511,7 @@ async function boot() {
     return;
   }
   modelRoot = gltf.scene;
+  applyUltronAnisotropy(modelRoot);
   scene.add(modelRoot);
   // Lower the console substantially (Joshua, Dec 22): arms and hands rest above the panes.
   consoleGroup = new THREE.Group();
@@ -568,52 +586,96 @@ async function boot() {
 // ---- picking -------------------------------------------------------------------
 const raycaster = new THREE.Raycaster();
 let hoverDeck = null;
-function pick(e) {
-  const r = canvas.getBoundingClientRect();
+// Cached canvas rect: refreshed on resize / scroll / mode change instead of forcing layout on every pointer event.
+let canvasRect = null;
+function refreshCanvasRect() { canvasRect = canvas.getBoundingClientRect(); }
+function getCanvasRect() { if (!canvasRect || !canvasRect.width || !canvasRect.height) refreshCanvasRect(); return canvasRect; }
+window.addEventListener('scroll', refreshCanvasRect, { passive: true, capture: true });
+
+function setRayFromEvent(e) {
+  const r = getCanvasRect();
   const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
   raycaster.setFromCamera(ndc, camera);
-  const paneHits = raycaster.intersectObjects(paneMeshes, false);
-  if (paneHits.length) return { deck: paneHits[0].object.userData.deck };
-  if (modelRoot) {
-    const hits = raycaster.intersectObject(modelRoot, true);
-    if (hits.length) return { ultron: true };
-  }
-  return null;
 }
+// Panes only (3 small meshes). Never raycast the 462k-triangle skinned Ultron mesh on pointer events:
+// that forced CPU skinning + morph evaluation on every mouse move and stalled clicks.
+function pickPaneOnly(e) {
+  setRayFromEvent(e);
+  const paneHits = raycaster.intersectObjects(paneMeshes, false);
+  return paneHits.length ? { deck: paneHits[0].object.userData.deck } : null;
+}
+// Lightweight bounding-box test for "clicked on Ultron" (generic tap gesture), no triangle tests.
+const ultronBox = new THREE.Box3();
+function pickUltronBox(e) {
+  if (!modelRoot) return null;
+  setRayFromEvent(e);
+  ultronBox.setFromObject(modelRoot);
+  return raycaster.ray.intersectsBox(ultronBox) ? { ultron: true } : null;
+}
+function pick(e) { return pickPaneOnly(e) || pickUltronBox(e); }
 function triggerDeck(d) {
   if (!controller) return;
   pendingImpact[d] = true;
   controller.triggerDeck(d); // checkmark + pane dip fire on the 'impact' event (hand contact)
   // safety: if no impact event arrives, apply the completion state anyway
-  setTimeout(() => { if (pendingImpact[d]) onImpact(d); }, 900);
+  setTimeout(() => { if (pendingImpact[d]) onImpact(d); }, 3000);
 }
 
 function normFromEvent(e) {
-  const r = canvas.getBoundingClientRect();
+  const r = getCanvasRect();
   const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
   const ny = -(((e.clientY - r.top) / r.height) * 2 - 1);
   return [nx, ny];
 }
 let downAt = null;
+const CLICK_MOVE_PX = 9;          // forgiving drag threshold: tiny mouse movement never swallows a click
 canvas.addEventListener('pointermove', (e) => {
   if (!controller) return;
   const [x, y] = normFromEvent(e); controller.setPointer(x, y, true);
-  const p = pick(e); hoverDeck = p && p.deck ? p.deck : null;
+  const p = pickPaneOnly(e); hoverDeck = p && p.deck ? p.deck : null;
   controller.setHoverDeck(hoverDeck);
-  canvas.style.cursor = 'pointer';
+  const cur = hoverDeck ? 'pointer' : 'default';
+  if (canvas.style.cursor !== cur) canvas.style.cursor = cur;
 });
 canvas.addEventListener('pointerleave', () => { if (controller) controller.pointerLeave(); hoverDeck = null; });
-canvas.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY, performance.now()]; });
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== undefined && e.button !== 0) { downAt = null; return; }
+  downAt = [e.clientX, e.clientY, e.timeStamp, e.pointerId];
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+});
+canvas.addEventListener('pointercancel', () => { downAt = null; });
 canvas.addEventListener('pointerup', (e) => {
   if (!controller || !downAt) return;
   const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]);
-  const dt = performance.now() - downAt[2];
   downAt = null;
-  if (moved >= 6 || dt >= 500) return;
-  const p = pick(e);
-  if (p && p.deck) triggerDeck(p.deck);
-  else if (p && p.ultron) controller.triggerClick();
+  if (moved > CLICK_MOVE_PX) return;
+  const p = pickPaneOnly(e);
+  if (p && p.deck) { triggerDeck(p.deck); return; }
+  // Released just off a pane edge after pressing on it? Use the press location as a fallback.
+  const pd = pickPaneOnly({ clientX: downAtFallbackX(e), clientY: downAtFallbackY(e) });
+  if (pd && pd.deck) { triggerDeck(pd.deck); return; }
+  if (pickUltronBox(e)) controller.triggerClick();
 });
+// The open breakdown card sits over the right pane (Replace & Scale) on desktop and over the panes on small screens.
+// A click/tap on the card that lands on a pane still reaches that pane; taps on the card's tabs / close button stay UI.
+let bdDown = null;
+if (bdEl) {
+  bdEl.addEventListener('pointerdown', (e) => {
+    bdDown = (e.target.closest && e.target.closest('button')) ? null : [e.clientX, e.clientY, e.timeStamp];
+  });
+  bdEl.addEventListener('pointerup', (e) => {
+    if (!controller || !bdDown || (e.target.closest && e.target.closest('button'))) { bdDown = null; return; }
+    const moved = Math.hypot(e.clientX - bdDown[0], e.clientY - bdDown[1]);
+    bdDown = null;
+    if (moved > CLICK_MOVE_PX) return; // no hold-time limit: under load pointerup timestamps lag seconds behind pointerdown
+    const p = pickPaneOnly(e);
+    if (p && p.deck) triggerDeck(p.deck);
+  });
+}
+let lastDownXY = [0, 0];
+canvas.addEventListener('pointerdown', (e) => { lastDownXY = [e.clientX, e.clientY]; }, true);
+function downAtFallbackX() { return lastDownXY[0]; }
+function downAtFallbackY() { return lastDownXY[1]; }
 
 // ---- UI ------------------------------------------------------------------------
 function setMode(m, updateUrl = true) {
@@ -626,7 +688,7 @@ function setMode(m, updateUrl = true) {
   if (updateUrl && !embed) {
     const u = new URL(location.href); u.searchParams.set('mode', m); history.replaceState(null, '', u);
   }
-  resize(); frameCamera();
+  resize(); frameCamera(); refreshCanvasRect();
 }
 for (const b of document.querySelectorAll('.modes button')) b.addEventListener('click', () => setMode(b.dataset.mode));
 for (const d of DECKS) document.getElementById('deck-' + d).addEventListener('click', () => triggerDeck(d));
@@ -648,18 +710,18 @@ window.addEventListener('message', (ev) => {
 // ---- loop ----------------------------------------------------------------------
 let lastT = performance.now();
 let frames = 0, fpsT = 0, fps = 0;
+let lastHudT = -1e9;
 function loop() {
   requestAnimationFrame(loop);
-  const nowT = performance.now(); const dt = (nowT - lastT) / 1000; lastT = nowT;
-  resize();
-  frameCamera();
+  const nowT = performance.now(); const dt = Math.min((nowT - lastT) / 1000, 0.05); lastT = nowT;
   if (controller) {
     if (!window.__FREEZE_SIM__) controller.update(dt);
     if (!window.__FREEZE_SIM__) { updateHighlights(dt); updateChecks(dt); updatePress(dt); }
     frames++; fpsT += dt;
     if (fpsT > 0.5) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }
-    const live = document.getElementById('live');
-    if (live) {
+    const live = embed ? null : document.getElementById('live');
+    if (live && nowT - lastHudT >= 250) { // HUD text at 4 Hz, never in embed mode
+      lastHudT = nowT;
       const s = controller.getState();
       const a = controller.boneAnglesDeg();
       live.innerHTML = '<div>Mode: <b>' + MODES[mode].label + '</b></div><div>State: <b>' + (DECK_LABELS[s.state] || s.state) + '</b> t=' + s.clipTime.toFixed(2) + 's · look x=' + s.look.x.toFixed(2) +
@@ -671,5 +733,6 @@ function loop() {
   renderer.render(scene, camera);
 }
 setMode(mode, false);
+refreshCanvasRect();
 boot();
 loop();

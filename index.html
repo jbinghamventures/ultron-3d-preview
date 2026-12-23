@@ -9,7 +9,7 @@
   :root { color-scheme: dark; --bg:#07090d; --panel:rgba(14,17,24,.82); --line:#232a36; --text:#e7edf6; --muted:#8d99ab; --ok:#6fe0a0; --bad:#ff7b7b; --accent:#eef6ff; }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; background: #060709; color:var(--text); font:13px/1.45 Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow:hidden; }
-  #stage { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:pointer; }
+  #stage { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:default; }
   .panel { position:absolute; background:var(--panel); border:1px solid var(--line); border-radius:12px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding:12px 14px; }
   #hud { top:14px; left:14px; width:320px; max-height: calc(100% - 150px); overflow:auto; }
   #hud .title { font-weight:600; letter-spacing:.02em; margin-bottom:6px; }
@@ -50,7 +50,8 @@
 
   /* ---- Hero pane breakdown view (minimalist smoked glass) ---- */
   #breakdown { position:absolute; inset:0; z-index:20; display:flex; align-items:center; justify-content:flex-end; padding:24px clamp(16px, 4vw, 56px); pointer-events:none; opacity:0; visibility:hidden; transition:opacity .38s ease, visibility 0s linear .38s; background:linear-gradient(90deg, rgba(3,4,6,0) 35%, rgba(3,4,6,.55) 100%); }
-  #breakdown.open { opacity:1; visibility:visible; pointer-events:auto; transition:opacity .38s ease; }
+  #breakdown.open { opacity:1; visibility:visible; pointer-events:none; transition:opacity .38s ease; }
+  #breakdown.open .bd-card { pointer-events:auto; }
   #breakdown .bd-card { position:relative; width:min(520px, 100%); max-height:calc(100% - 8px); overflow:auto; padding:26px 30px 28px; border-radius:20px; color:#F8FAFC;
     background:linear-gradient(160deg, rgba(14,17,23,.86) 0%, rgba(6,8,11,.92) 55%, rgba(3,4,6,.94) 100%);
     border:1px solid rgba(255,255,255,.09); box-shadow:0 30px 80px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
