@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <link rel="icon" href="data:," />
+<script>if (new URLSearchParams(location.search).get('bg') === 'transparent') document.documentElement.classList.add('bg-transparent');</script>
 <title>Flash Ultron v3 — Interactive Preview (Final Master, web build)</title>
 <style>
   :root { color-scheme: dark; --bg:#07090d; --panel:rgba(14,17,24,.82); --line:#232a36; --text:#e7edf6; --muted:#8d99ab; --ok:#6fe0a0; --bad:#ff7b7b; --accent:#eef6ff; }
@@ -46,6 +47,14 @@
   /* Embed mode for iframes: scene only, no preview chrome */
   body.embed #hud, body.embed #controls, body.embed #caption, body.embed #herdrMock { display:none !important; }
   body.embed #stage { left:0 !important; right:0 !important; width:100% !important; border-left:0 !important; }
+  /* ?bg=transparent: nothing behind Ultron, so the host page's white canvas shows through untouched.
+     color-scheme must match a light host page, otherwise browsers paint an opaque backdrop behind the iframe. */
+  html.bg-transparent { color-scheme: light; }
+  html.bg-transparent, html.bg-transparent body, html.bg-transparent #stage, html.bg-transparent #loader { background:transparent; }
+  html.bg-transparent #loader { color:#5b6472; }
+  html.bg-transparent #caption { color:#5b6472; } html.bg-transparent #caption h1 { color:#0c0f16; }
+  html.bg-transparent #breakdown { background:none; }
+  html.bg-transparent #breakdown .bd-card { background:linear-gradient(160deg, rgba(14,17,23,.94) 0%, rgba(6,8,11,.96) 55%, rgba(3,4,6,.97) 100%); box-shadow:0 18px 44px rgba(12,15,22,.20), inset 0 1px 0 rgba(255,255,255,.06); }
   @media (max-width: 760px) { #hud { width: calc(100% - 28px); max-height: 34%; } #caption { display:none; } }
 
   /* ---- Hero pane breakdown view (minimalist smoked glass) ---- */

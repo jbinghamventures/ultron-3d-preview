@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex, nofollow" />
+<link rel="icon" href="./assets/brand/flash-mark-flat-black.svg" />
+<title>Flash — Your business on autopilot</title>
+<style>
+  @font-face { font-family:"Krona One"; src:url("./assets/fonts/KronaOne-Regular.ttf") format("truetype"); font-display:swap; }
+  :root { color-scheme:light; --ink:#0c0f16; --muted:#4b5565; --blue:#3b82f6; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:#fff; color:var(--ink); }
+  body { min-height:100svh; display:flex; flex-direction:column; overflow-x:clip; font:16px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing:antialiased; }
+  header { padding:26px clamp(20px, 4vw, 56px) 0; }
+  header img { display:block; height:18px; width:auto; }
+  main { flex:1; display:flex; flex-direction:column; min-height:0; }
+  .copy { position:relative; z-index:1; padding:clamp(24px, 4.5vh, 48px) 20px 0; text-align:center; }
+  h1 { margin:0; font:400 clamp(26px, 4vw, 52px)/1.14 "Krona One", Inter, sans-serif; letter-spacing:-.035em; text-wrap:balance; }
+  .sub { margin:16px auto 0; max-width:72ch; color:var(--muted); font-size:clamp(15px, 1.2vw, 17px); text-wrap:balance; }
+  .watch { display:inline-flex; align-items:center; gap:10px; margin-top:22px; padding:13px 22px 13px 18px; border:1px solid rgba(255,255,255,.10); border-radius:999px; background:#0c0f16; color:#f8fafc; font:inherit; font-size:15px; font-weight:600; line-height:1; cursor:pointer; box-shadow:0 0 0 1px rgba(59,130,246,.28); transition:background .2s, box-shadow .2s; }
+  .watch:hover { background:#161b26; box-shadow:0 0 0 3px rgba(59,130,246,.30); }
+  .watch svg { width:14px; height:14px; fill:#93c5fd; }
+  :focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
+  .ultron { flex:1; display:block; width:100%; min-height:540px; border:0; background:transparent; }
+
+  /* Film: frosted smoked glass, opened in place over the hero */
+  .film { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; border:0; padding:20px; background:rgba(255,255,255,.18); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+  .film[open] { display:grid; place-items:center; animation:fade .24s ease; }
+  .film::backdrop { background:transparent; }
+  .frame { position:relative; width:min(1120px, 100%, calc((100svh - 128px) * 16 / 9)); padding:52px 14px 14px; border-radius:22px; background:rgba(12,15,22,.72); border:1px solid rgba(255,255,255,.12); box-shadow:0 30px 80px rgba(12,15,22,.28), inset 0 1px 0 rgba(147,197,253,.22); backdrop-filter:blur(22px) saturate(140%); -webkit-backdrop-filter:blur(22px) saturate(140%); }
+  .frame video { display:block; width:100%; aspect-ratio:16 / 9; border-radius:12px; background:#05070b; }
+  .close { position:absolute; top:9px; right:12px; width:36px; height:36px; display:grid; place-items:center; border-radius:50%; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.08); color:#f8fafc; font-size:22px; line-height:1; cursor:pointer; }
+  .close:hover { background:rgba(255,255,255,.18); }
+  @keyframes fade { from { opacity:0; } }
+  @media (max-width:600px) { .film { padding:12px; } .frame { padding:50px 8px 8px; border-radius:18px; } }
+  @media (prefers-reduced-motion:reduce) { .film[open] { animation:none; } }
+</style>
+</head>
+<body>
+<header><img src="./assets/brand/flash-wordmark-mono-black.svg" alt="Flash" width="98" height="18" /></header>
+<main>
+  <div class="copy">
+    <h1>Your business on autopilot</h1>
+    <button class="watch" id="watch" type="button" aria-haspopup="dialog"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 1.1v11.8L12.6 7z"/></svg>Watch film</button>
+    <p class="sub">One AI executive runs the day&#8209;to&#8209;day, so you lead instead of manage.</p>
+  </div>
+  <iframe class="ultron" id="ultron" src="./index.html?mode=flash-hero&amp;embed=1&amp;bg=transparent" title="Ultron, the interactive Flash robot" allowtransparency="true"></iframe>
+</main>
+
+<dialog class="film" id="film" aria-label="Flash film">
+  <div class="frame">
+    <button class="close" id="film-close" type="button" aria-label="Close film">&times;</button>
+    <video id="film-video" src="./assets/trailer/flash-trailer-final.mp4" poster="./assets/trailer/flash-trailer-poster.jpg" preload="none" controls playsinline></video>
+  </div>
+</dialog>
+
+<script>
+  const film = document.getElementById('film'), video = document.getElementById('film-video');
+  document.getElementById('watch').addEventListener('click', () => { film.showModal(); video.play().catch(() => {}); });
+  const stopFilm = () => { video.pause(); video.currentTime = 0; video.load(); }; // load() also stops the download and restores the poster
+  const closeFilm = () => { stopFilm(); film.close(); };
+  document.getElementById('film-close').addEventListener('click', closeFilm);
+  film.addEventListener('click', (e) => { if (e.target === film) closeFilm(); }); // outside the frame
+  // Escape is closed by the browser, not by closeFilm(). 'cancel' is not always sent and 'close' is queued, so it can
+  // arrive late on a busy page. Watching the open attribute catches every close path as soon as it happens.
+  const stopIfClosed = () => { if (!film.open) stopFilm(); }; // the guard keeps a late event from stopping a reopened film
+  film.addEventListener('cancel', stopFilm);
+  film.addEventListener('close', stopIfClosed);
+  new MutationObserver(stopIfClosed).observe(film, { attributes: true, attributeFilter: ['open'] });
+
+  // Let Ultron's gaze follow the cursor over the whole page, not only inside the iframe.
+  const ultron = document.getElementById('ultron');
+  let rect = null, x = 0, y = 0, queued = false;
+  const stale = () => { rect = null; };
+  addEventListener('scroll', stale, { passive: true }); addEventListener('resize', stale);
+  addEventListener('pointermove', (e) => {
+    x = e.clientX; y = e.clientY;
+    if (queued || film.open) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      rect ||= ultron.getBoundingClientRect();
+      ultron.contentWindow.postMessage({ type: 'ultron:pointer', x: x - rect.left, y: y - rect.top }, '*');
+    });
+  }, { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => ultron.contentWindow.postMessage({ type: 'ultron:pointerleave' }, '*'));
+</script>
+</body>
+</html>

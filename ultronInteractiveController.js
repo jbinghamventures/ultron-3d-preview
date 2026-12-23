@@ -32,45 +32,53 @@ export const LED_EYE_COUNT = 28;
 const DEG = Math.PI / 180;
 
 // ---------------------------------------------------------------------------
-// Tuning (mirrored in Ultron_3D_Interactive_Layer_Spec_2026-12-22.md)
+// Tuning
 // ---------------------------------------------------------------------------
 export const CONFIG = {
   look: {
     // Total yaw/pitch at pointer edge (normalized pointer +-1), degrees.
     yawMaxDeg: 26, pitchMaxDeg: 18,
     neckShare: 0.35, headShare: 0.65,
-    // Hard clamps per bone (degrees), applied after all layers are summed.
+    // Soft limits per bone (degrees), applied after all layers are summed.
     neckYawClampDeg: 10, neckPitchClampDeg: 7,
-    headYawClampDeg: 18, headPitchClampDeg: 12,
+    headYawClampDeg: 18, headPitchClampDeg: 13,
     headRollClampDeg: 4,
-    // Critically-damped spring (zeta = 1). omega in rad/s. Higher = snappier.
-    omegaFollow: 9.0, zetaFollow: 1.0,
-    omegaReturn: 5.0, zetaReturn: 1.0,   // pointer left the surface: slower, calm return to center
+    // Critically damped springs (rad/s). The head leads, the neck trails it, the torso follows last.
+    omegaFollow: 11.0, omegaGlance: 13.0, omegaReturn: 5.0,
+    omegaNeck: 9.0, omegaTorso: 3.2,
+    targetSmoothing: 0.035,     // seconds; removes pointer-event quantization and the hard kick on fast flicks
+    headRollPerYaw: 0.09,       // slight natural tilt into a turn
+    torsoYawDeg: 1.5,
     deadzone: 0.02,
   },
   idle: {
-    // Joshua approved subtle idle breathing ON (Dec 22, 2026, "run the next steps").
     enabledByDefault: true,
-    breathHz: 0.22,             // ~13 breaths/min
-    torsoPitchDeg: 0.45,        // chest rise/fall
-    shoulderSwayDeg: 0.35,      // shoulders lift slightly on inhale
-    armSwayDeg: 0.6,            // upper arms, slow
-    armSwayHz: 0.11,
-    elbowSwayDeg: 0.3,
+    breathHz: 0.21,             // ~12-13 breaths/min, drifting by +-rateVar
+    rateVar: 0.14, depthVar: 0.22,
+    // One breath cycle: inhale, short top pause, longer exhale, rest.
+    inhale: 0.38, top: 0.05, exhale: 0.45,
+    torsoPitchDeg: 0.95,        // chest opens on inhale
+    torsoRise: 0.0022,          // world units (model is 1 unit tall)
+    shoulderRise: 0.0034, shoulderRollDeg: 0.75,
+    neckPitchDeg: 0.35, headPitchDeg: 0.55, // head counter-rotates to stay level, slightly late
+    armRollDeg: 0.45, elbowPitchDeg: 0.7,
+    // Phase lag per body part (fraction of a cycle). Left / right differ on purpose.
+    lagShoulderL: 0.035, lagShoulderR: 0.055, lagNeck: 0.07, lagHead: 0.12, lagArmL: 0.13, lagArmR: 0.165,
+    swayRollDeg: 0.28, swayYawDeg: 0.35, armDriftDeg: 0.4,
+    headDriftYawDeg: 0.9, headDriftPitchDeg: 0.6, headDriftRollDeg: 0.5,
+    fingerDrift: 0.05,
     fadeSeconds: 0.6,
+    // Small glances while nobody is pointing at the stage.
+    glanceMin: 3.2, glanceMax: 7.5, glanceYaw: 0.26, glancePitch: 0.13,
   },
-  click: {
-    duration: 0.9,
-    cooldown: 0.25,
-  },
-  deck: {
-    duration: 0.64,
-    crossfadeSeconds: 0.12,     // interrupting one reaction with another
-  },
+  click: { cooldown: 0.25 },
+  deck: { blendOmega: 16 },     // rad/s, inertial blend out of an interrupted gesture
   armTrack: {
     enabled: true,
     omegaFollow: 7.5, omegaReturn: 4.5,
     omegaWeight: 5.0,
+    omegaReady: 8,
+    omegaSuppress: 17, omegaResume: 5,
     idleSeconds: 3.0,          // cursor still for this long: ease back to rest
     handoff: 0.18,             // crossfade band around center between right and left arm
     hoverAim: { Boardroom: [-0.62, -0.62], ContentFactory: [-0.05, -0.62], Results: [0.62, -0.62] },
@@ -82,169 +90,164 @@ export const CONFIG = {
     wristRoll: -8,
   },
   clamps: {
-    // Generic safety clamps for arm chain (degrees, per axis offset).
-    Shoulder: 8, UpperArm: 22, Elbow: 26, Wrist: 14, Hand: 12, Torso: 4, Root: 2,
+    // Generic safety clamps for the arm chain (degrees, per axis offset).
+    Shoulder: 14, UpperArm: 40, Elbow: 60, Wrist: 45, Hand: 40, Torso: 5, Root: 2,
   },
 };
 
 // ---------------------------------------------------------------------------
-// Easing
-// ---------------------------------------------------------------------------
-export const Ease = {
-  linear: (t) => t,
-  easeInOutCubic: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
-  easeOutCubic: (t) => 1 - Math.pow(1 - t, 3),
-  easeInCubic: (t) => t * t * t,
-  easeInQuad: (t) => t * t,
-  easeOutQuad: (t) => 1 - (1 - t) * (1 - t),
-  easeInOutSine: (t) => -(Math.cos(Math.PI * t) - 1) / 2,
-  easeOutSine: (t) => Math.sin((Math.PI * t) / 2),
-  // gentle overshoot for the "tap" accent
-  easeOutBack: (t) => { const c1 = 1.2, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); },
-};
-
-// Keyframe track: [{t, v, ease}] — ease applies to the segment ENDING at this key.
-function sampleTrack(keys, t) {
-  if (t <= keys[0].t) return keys[0].v;
-  const last = keys[keys.length - 1];
-  if (t >= last.t) return last.v;
-  for (let i = 1; i < keys.length; i++) {
-    const a = keys[i - 1], b = keys[i];
-    if (t <= b.t) {
-      const u = (t - a.t) / (b.t - a.t);
-      const e = (Ease[b.ease] || Ease.easeInOutCubic)(u);
-      return a.v + (b.v - a.v) * e;
-    }
-  }
-  return last.v;
-}
-
-// ---------------------------------------------------------------------------
-// Clip definitions. Offsets are in CHARACTER space, degrees:
+// Channels: every animated value lives in one flat Float64Array, so a frame allocates nothing.
+//   index = bone * 3 + (0 pitch | 1 yaw | 2 roll), then the 4 staged hand-morph weights.
+// Offsets are CHARACTER space degrees:
 //   pitch: + = nod down / swing limb forward (toward viewer)
 //   yaw:   + = turn toward the VIEWER'S RIGHT (Ultron's left, +X)
 //   roll:  + = tilt top toward viewer's right; for arms + = raise outward
-// Each entry: bone -> { pitch|yaw|roll: [[t, deg, ease], ...] }
 // ---------------------------------------------------------------------------
-const K = (arr) => arr.map(([t, v, ease]) => ({ t, v, ease }));
+const PITCH = 0, YAW = 1, ROLL = 2;
+const CH = { pitch: PITCH, yaw: YAW, roll: ROLL };
+const B = Object.fromEntries(BONE_CONTRACT.map((n, i) => [n, i * 3]));
+const N_BONES = BONE_CONTRACT.length;
+const LEAD_L = N_BONES * 3, LEAD_R = LEAD_L + 1, FOLLOW_L = LEAD_L + 2, FOLLOW_R = LEAD_L + 3;
+const N_CH = LEAD_L + 4;
+const PARENT_INDEX = BONE_CONTRACT.map((n) => BONE_CONTRACT.indexOf(BONE_PARENT[n])); // -1 = rig node
+const SIDE = BONE_CONTRACT.map((n) => (n.endsWith('_L') ? 'L' : n.endsWith('_R') ? 'R' : ''));
+
+// Keys [[t, v], ...] -> monotone cubic (PCHIP) segments. Velocity is continuous through every key and never
+// overshoots a key, so gestures have no stop-start "keyframe" feel; equal neighbours still give a true hold.
+function compileKeys(index, keys) {
+  const n = keys.length, t = new Float64Array(n), v = new Float64Array(n), m = new Float64Array(n);
+  for (let i = 0; i < n; i++) { t[i] = keys[i][0]; v[i] = keys[i][1]; }
+  for (let i = 1; i < n - 1; i++) {
+    const h0 = t[i] - t[i - 1], h1 = t[i + 1] - t[i];
+    const d0 = (v[i] - v[i - 1]) / h0, d1 = (v[i + 1] - v[i]) / h1;
+    if (d0 * d1 > 0) { const w0 = 2 * h1 + h0, w1 = h1 + 2 * h0; m[i] = (w0 + w1) / (w0 / d0 + w1 / d1); }
+  }
+  return { index, t, v, m };
+}
+function sampleKeys(k, x) {
+  const { t, v, m } = k, last = t.length - 1;
+  if (x <= t[0]) return v[0];
+  if (x >= t[last]) return v[last];
+  let i = 1; while (x > t[i]) i++;
+  const h = t[i] - t[i - 1], u = (x - t[i - 1]) / h, u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * v[i - 1] + (u3 - 2 * u2 + u) * h * m[i - 1] + (3 * u2 - 2 * u3) * v[i] + (u3 - u2) * h * m[i];
+}
+function makeClip({ duration, tracks, morphs, ...meta }) {
+  const keys = [];
+  for (const [bone, chans] of Object.entries(tracks)) for (const [ch, k] of Object.entries(chans)) keys.push(compileKeys(B[bone] + CH[ch], k));
+  for (const [i, k] of morphs) keys.push(compileKeys(i, k));
+  return { duration, keys, ...meta };
+}
+
+// ---- Human-like pane press ----------------------------------------------------------------------
+// Joint poses were solved against the real hand mesh and the tilted console so the fingertip lands on the glass:
+//   via    lifting over the console's back edge      hover  poised just above the pane, wrist cocked
+//   touch  fingertip meets the glass (impact)         push   follows the pane down as it dips
+//   lift   soft lift-off, wrist trailing, and `back` clears the console edge again
+// Each row: [Shoulder pitch,yaw,roll, UpperArm p,y,r, Elbow p,y,r, Wrist p,y,r, Hand p,y,r] for the RIGHT arm.
+const POSE_SIDE = {
+  via:   [-0.9, 0.1, -1.3,  -7.7, -12.5, -0.3,  52.4, 3.7, -3.4,  14.9, 0.5, -16.2,  3.7, -5.7, -1],
+  hover: [-1, 0.8, -5.6,  21.7, -8.2, -3.2,  14.8, 0.5, -4.5,  8.3, -2.3, -21.2,  0.9, -8.9, -0.6],
+  touch: [-0.3, 1.3, -8.2,  32.3, -7.3, -3.3,  -4.4, -3.4, -4,  5.6, -5.7, -19.2,  4, -9.5, 0.4],
+  push:  [0, 1.6, -10.4,  31.5, -9.1, -2.5,  -5.4, -5.4, -4,  10.1, -7.2, -19.9,  11.3, -9.8, 0.8],
+  lift:  [-0.4, 0.7, -5.1,  21.7, -9.1, -2.9,  21.7, 2, -4.6,  -0.4, -1.5, -21.9,  -4.8, -8.7, -0.9],
+  back:  [-2, 0.2, -0.9,  -8.8, -13.5, -1.3,  57.9, 2.1, -3.4,  18.1, 1.5, -16.8,  3.2, -5.6, -1.2],
+};
+const POSE_CENTER = {
+  via:   [1.4, 0.3, -4.8,  -12.1, -2.6, -8.2,  50.6, -10.5, -8.9,  23.1, 13.8, -26.6,  -0.3, 0.4, -1.2],
+  hover: [2.4, 1.5, -10.1,  18.6, -1.1, -12.9,  9, -17.3, -12,  10.7, 16, -34,  -2.7, 0.1, 0.3],
+  touch: [1.8, 2.2, -13.2,  29.6, 1, -12.7,  -8.3, -17.6, -11.7,  -1.2, 9.9, -29.5,  -2.6, -0.8, 1.9],
+  push:  [2, 2.3, -13.3,  27.3, 0.6, -14.2,  -9.8, -20.5, -11.9,  1.6, 2.7, -29.5,  4.8, -2.6, 1.9],
+  lift:  [1.3, 1.3, -9.5,  18.1, -0.8, -14.6,  18.6, -17, -12,  1.2, 16.6, -34,  -8.4, 0.2, 0],
+  back:  [1, 0.3, -5.5,  -13, -3, -10.8,  54.4, -9.3, -9.2,  26.1, 12.3, -26,  -1.1, 0.1, -1.2],
+};
+const ARM_BONES = ['Shoulder', 'UpperArm', 'Elbow', 'Wrist', 'Hand'];
+// Motion flows from the shoulder out to the fingers: each joint starts and settles a little after its parent.
+const ARM_LAG = [-0.02, -0.012, 0, 0.018, 0.03];
+const PRESS = { via: 0.16, hover: 0.29, touch: 0.37, push: 0.415, hold: 0.475, lift: 0.65, back: 0.87, tuck: 1.02, end: 1.30 };
+
+// Hovering a pane: the hand waits, poised above the console's edge, one short reach away from that pane.
+const READY = [
+  { deck: 'Boardroom', base: B.Shoulder_R, yaw: 1, pose: POSE_SIDE.back, lead: LEAD_R, follow: FOLLOW_R },
+  { deck: 'ContentFactory', base: B.Shoulder_R, yaw: 1, pose: POSE_CENTER.back, lead: LEAD_R, follow: FOLLOW_R },
+  { deck: 'Results', base: B.Shoulder_L, yaw: -1, pose: POSE_SIDE.back, lead: LEAD_L, follow: FOLLOW_L },
+];
+
+function pressClip(side, pose, extra = {}) {
+  const P = PRESS, tracks = { ...extra };
+  ARM_BONES.forEach((bone, b) => {
+    const chans = {}, lag = ARM_LAG[b];
+    for (const [ch, c] of Object.entries(CH)) {
+      const j = b * 3 + c, s = side === 'L' && ch === 'yaw' ? -1 : 1; // mirror the solved right arm
+      if (!['via', 'hover', 'touch', 'push', 'lift', 'back'].some((k) => pose[k][j])) continue;
+      chans[ch] = [[0, 0], [P.via + lag, s * pose.via[j]], [P.hover + lag, s * pose.hover[j]], [P.touch, s * pose.touch[j]],
+        [P.push, s * pose.push[j]], [P.hold, s * pose.push[j]], [P.lift + lag, s * pose.lift[j]],
+        [P.back + lag, s * pose.back[j]], [P.end + lag, 0]];
+      // On the way down the elbow stays tucked back and the wrist relaxes early, so the fingers clear the console edge.
+      if (ch === 'pitch' && bone === 'UpperArm') chans[ch].splice(-1, 0, [P.tuck, pose.back[j] - 9]);
+      if (ch === 'pitch' && bone === 'Wrist') chans[ch].splice(-1, 0, [P.tuck, pose.back[j] * 0.1]);
+    }
+    tracks[bone + '_' + side] = chans;
+  });
+  // A small nod into the press; where the head points is handled by the gaze layer.
+  tracks.Neck = { pitch: [[0, 0], [0.37, 0.8], [0.49, 0.8], [1.05, 0]] };
+  tracks.Head = { pitch: [[0, 0], [0.22, 0.4], [0.40, 2.2], [0.50, 2.0], [1.1, 0]] };
+  return makeClip({
+    duration: P.end + 0.04, impactAt: P.touch, resumeAt: P.lift - 0.06, glanceUntil: 0.68, deck: true, arm: side, tracks,
+    morphs: [
+      // Index + thumb shape the tap first; middle / ring / pinky curl ~75 ms behind and relax first.
+      [side === 'L' ? LEAD_L : LEAD_R, [[0, 0], [0.26, 0.55], [P.touch, 0.94], [P.push, 1], [P.hold, 1], [0.74, 0.34], [1.2, 0]]],
+      [side === 'L' ? FOLLOW_L : FOLLOW_R, [[0, 0], [0.11, 0], [0.335, 0.6], [P.push + 0.03, 1], [P.hold, 1], [0.66, 0.42], [1.08, 0]]],
+    ],
+  });
+}
 
 export const CLIPS = {
-  // Generic pointer tap on the hero (not on a deck): subtle right-arm acknowledgment + brief nod.
-  // Uses the same staged finger shape as the pane clicks (index + thumb lead, other fingers follow ~75 ms later).
-  Click: {
-    duration: 0.9,
+  // Generic pointer tap on the hero (not on a pane): right-hand acknowledgment and a brief nod.
+  Click: makeClip({
+    duration: 1.1,
     tracks: {
-      UpperArm_R: { pitch: K([[0, 0], [0.22, 3.0, 'easeOutCubic'], [0.42, 2.2, 'easeInOutSine'], [0.9, 0, 'easeInOutCubic']]) },
-      Elbow_R:    { pitch: K([[0, 0], [0.18, 5.0, 'easeOutCubic'], [0.40, 3.5, 'easeInOutSine'], [0.9, 0, 'easeInOutCubic']]) },
-      Wrist_R:    { pitch: K([[0, 0], [0.14, -4.0, 'easeOutQuad'], [0.26, 2.5, 'easeOutBack'], [0.45, 0, 'easeInOutSine'], [0.9, 0, 'linear']]) },
-      Hand_R:     { pitch: K([[0, 0], [0.14, -3.0, 'easeOutQuad'], [0.26, 1.5, 'easeOutBack'], [0.45, 0, 'easeInOutSine'], [0.9, 0, 'linear']]) },
-      Neck:       { pitch: K([[0, 0], [0.24, 1.4, 'easeOutCubic'], [0.40, 1.2, 'linear'], [0.85, 0, 'easeInOutCubic']]) },
-      Head:       { pitch: K([[0, 0], [0.24, 3.2, 'easeOutCubic'], [0.40, 2.8, 'linear'], [0.85, 0, 'easeInOutCubic']]) },
+      UpperArm_R: { pitch: [[0, 0], [0.24, 3.0], [0.42, 2.4], [1.02, 0]] },
+      Elbow_R: { pitch: [[0, 0], [0.22, 5.4], [0.42, 3.8], [1.05, 0]] },
+      Wrist_R: { pitch: [[0, 0], [0.18, -4.2], [0.33, 2.4], [0.55, 0.6], [1.08, 0]] },
+      Hand_R: { pitch: [[0, 0], [0.20, -3.2], [0.35, 1.6], [0.58, 0.4], [1.1, 0]] },
+      Neck: { pitch: [[0, 0], [0.28, 1.4], [0.42, 1.2], [1.0, 0]] },
+      Head: { pitch: [[0, 0], [0.30, 3.2], [0.44, 2.7], [1.05, 0]], roll: [[0, 0], [0.34, 0.8], [1.05, 0]] },
     },
-    handLead:   { R: K([[0, 0], [0.12, 0.45, 'easeOutCubic'], [0.26, 1.0, 'easeOutCubic'], [0.42, 1.0, 'linear'], [0.80, 0, 'easeInOutSine'], [0.9, 0, 'linear']]) },
-    handFollow: { R: K([[0, 0], [0.195, 0, 'linear'], [0.30, 1.0, 'easeInOutSine'], [0.42, 1.0, 'linear'], [0.62, 0.35, 'easeInOutSine'], [0.86, 0, 'easeInOutCubic'], [0.9, 0, 'linear']]) },
-  },
-
-  // ---- Human-like pane click (Dec 23, 2026) --------------------------------------------------
-  // Phases (seconds from click):
-  //   0.000-0.110  anticipation: arm glides to a poised hover just above the pane, head/neck tilt toward it,
-  //                wrist lifts slightly (cocked poise), index + thumb begin pre-shaping (HandLead).
-  //   0.110-0.235  press: crisp downward wrist/hand rotation onto the pane; index + thumb lead the curl,
-  //                middle/ring/pinky follow ~75 ms behind (HandFollow). Impact (checkmark + ripple + dip) at 0.235.
-  //   0.235-0.300  brief contact hold.
-  //   0.300-0.640  soft release: eased lift-off, fingers uncurl softly (follow relaxes first) back to idle.
-  // Wrist pronation: subtle roll on Wrist_* during anticipation, settling through the press.
-
-  // Your AI CEO (left pane): right arm (viewer's left).
-  Boardroom: {
-    duration: 0.64, impactAt: 0.235, deck: true, arm: 'R',
-    tracks: {
-      Neck:       { yaw: K([[0, 0], [0.11, -4.0, 'easeOutCubic'], [0.40, -4.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
-                    pitch: K([[0, 0], [0.11, 3.0, 'easeOutCubic'], [0.235, 4.0, 'easeInOutSine'], [0.34, 3.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
-      Head:       { yaw: K([[0, 0], [0.11, -8.0, 'easeOutCubic'], [0.40, -8.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
-                    pitch: K([[0, 0], [0.11, 6.5, 'easeOutCubic'], [0.235, 8.5, 'easeInOutSine'], [0.34, 6.5, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
-      Shoulder_R: { pitch: K([[0, 0], [0.11, 3.0, 'easeOutCubic'], [0.40, 3.0, 'linear'], [0.64, 0, 'easeInOutSine']]) },
-      UpperArm_R: { pitch: K([[0, 0], [0.11, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
-                    roll: K([[0, 0], [0.11, 0.5, 'easeOutCubic'], [0.235, -7.0, 'easeInQuad'], [0.30, -7.0, 'linear'], [0.46, 0.0, 'easeOutCubic'], [0.64, 0, 'linear']]) },
-      Elbow_R:    { pitch: K([[0, 0], [0.11, 17.0, 'easeOutCubic'], [0.235, 9.0, 'easeInQuad'], [0.30, 9.0, 'linear'], [0.46, 16.5, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]) },
-      Wrist_R:    { roll: K([[0, 0], [0.11, -13.0, 'easeOutCubic'], [0.235, -9.0, 'easeInOutSine'], [0.32, -9.0, 'linear'], [0.50, -12.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]),
-                    pitch: K([[0, 0], [0.11, -5.0, 'easeOutCubic'], [0.235, -8.0, 'easeInQuad'], [0.30, -8.0, 'linear'], [0.48, -2.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]) },
-      Hand_R:     { pitch: K([[0, 0], [0.11, -6.0, 'easeOutCubic'], [0.235, -12.0, 'easeInQuad'], [0.30, -12.0, 'linear'], [0.46, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]),
-                    roll: K([[0, 0], [0.11, -2.5, 'easeOutCubic'], [0.235, 1.5, 'easeInOutSine'], [0.46, -1.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
-    },
-    handLead:   { R: K([[0, 0], [0.11, 0.60, 'easeOutCubic'], [0.235, 1.0, 'easeOutCubic'], [0.30, 1.0, 'linear'], [0.52, 0.30, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
-    handFollow: { R: K([[0, 0], [0.075, 0, 'linear'], [0.185, 0.50, 'easeInOutSine'], [0.235, 0.92, 'easeOutCubic'], [0.30, 1.0, 'easeOutSine'], [0.44, 0.40, 'easeInOutSine'], [0.62, 0, 'easeInOutSine'], [0.64, 0, 'linear']]) },
-  },
-
-  // AutoPilot (center pane): right arm reaches inward over the center pane.
-  ContentFactory: {
-    duration: 0.64, impactAt: 0.235, deck: true, arm: 'R',
-    tracks: {
-      Torso:      { pitch: K([[0, 0], [0.11, 1.5, 'easeOutCubic'], [0.40, 1.5, 'linear'], [0.64, 0, 'easeInOutSine']]) },
-      Neck:       { pitch: K([[0, 0], [0.11, 3.0, 'easeOutCubic'], [0.40, 3.0, 'linear'], [0.64, 0, 'easeInOutSine']]) },
-      Head:       { pitch: K([[0, 0], [0.11, 7.0, 'easeOutCubic'], [0.235, 9.0, 'easeInOutSine'], [0.34, 7.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
-      Shoulder_R: { pitch: K([[0, 0], [0.11, 6.0, 'easeOutCubic'], [0.40, 6.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
-                    roll: K([[0, 0], [0.11, -6.0, 'easeOutCubic'], [0.40, -6.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
-                    yaw: K([[0, 0], [0.11, 6.0, 'easeOutCubic'], [0.40, 6.0, 'linear'], [0.64, 0, 'easeInOutSine']]) },
-      UpperArm_R: { pitch: K([[0, 0], [0.11, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
-                    roll: K([[0, 0], [0.11, -14.0, 'easeOutCubic'], [0.235, -15.0, 'easeInQuad'], [0.30, -15.0, 'linear'], [0.46, -14.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]),
-                    yaw: K([[0, 0], [0.11, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutSine']]) },
-      Elbow_R:    { pitch: K([[0, 0], [0.11, 23.0, 'easeOutCubic'], [0.235, 16.0, 'easeInQuad'], [0.30, 16.0, 'linear'], [0.46, 22.5, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]) },
-      Wrist_R:    { roll: K([[0, 0], [0.11, -6.0, 'easeOutCubic'], [0.235, -2.5, 'easeInOutSine'], [0.32, -2.5, 'linear'], [0.50, -5.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]),
-                    pitch: K([[0, 0], [0.11, -7.5, 'easeOutCubic'], [0.235, -11.0, 'easeInQuad'], [0.30, -11.0, 'linear'], [0.46, -6.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]) },
-      Hand_R:     { pitch: K([[0, 0], [0.11, -6.0, 'easeOutCubic'], [0.235, -11.0, 'easeInQuad'], [0.30, -11.0, 'linear'], [0.46, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]),
-                    roll: K([[0, 0], [0.11, -2.5, 'easeOutCubic'], [0.235, 1.5, 'easeInOutSine'], [0.46, -1.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
-    },
-    handLead:   { R: K([[0, 0], [0.11, 0.60, 'easeOutCubic'], [0.235, 1.0, 'easeOutCubic'], [0.30, 1.0, 'linear'], [0.52, 0.30, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
-    handFollow: { R: K([[0, 0], [0.075, 0, 'linear'], [0.185, 0.50, 'easeInOutSine'], [0.235, 0.92, 'easeOutCubic'], [0.30, 1.0, 'easeOutSine'], [0.44, 0.40, 'easeInOutSine'], [0.62, 0, 'easeInOutSine'], [0.64, 0, 'linear']]) },
-  },
-
-  // Replace & Scale (right pane): left arm (viewer's right).
-  Results: {
-    duration: 0.64, impactAt: 0.235, deck: true, arm: 'L',
-    tracks: {
-      Neck:       { yaw: K([[0, 0], [0.11, 4.0, 'easeOutCubic'], [0.40, 4.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
-                    pitch: K([[0, 0], [0.11, 3.0, 'easeOutCubic'], [0.235, 4.0, 'easeInOutSine'], [0.34, 3.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
-      Head:       { yaw: K([[0, 0], [0.11, 8.0, 'easeOutCubic'], [0.40, 8.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
-                    pitch: K([[0, 0], [0.11, 6.5, 'easeOutCubic'], [0.235, 8.5, 'easeInOutSine'], [0.34, 6.5, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
-      Shoulder_L: { pitch: K([[0, 0], [0.11, 3.0, 'easeOutCubic'], [0.40, 3.0, 'linear'], [0.64, 0, 'easeInOutSine']]) },
-      UpperArm_L: { pitch: K([[0, 0], [0.11, 14.0, 'easeOutCubic'], [0.40, 14.0, 'linear'], [0.64, 0, 'easeInOutSine']]),
-                    roll: K([[0, 0], [0.11, -0.5, 'easeOutCubic'], [0.235, 6.0, 'easeInQuad'], [0.30, 6.0, 'linear'], [0.46, 0.0, 'easeOutCubic'], [0.64, 0, 'linear']]) },
-      Elbow_L:    { pitch: K([[0, 0], [0.11, 17.0, 'easeOutCubic'], [0.235, 9.0, 'easeInQuad'], [0.30, 9.0, 'linear'], [0.46, 16.5, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]) },
-      Wrist_L:    { roll: K([[0, 0], [0.11, -13.0, 'easeOutCubic'], [0.235, -9.0, 'easeInOutSine'], [0.32, -9.0, 'linear'], [0.50, -12.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]),
-                    pitch: K([[0, 0], [0.11, -5.0, 'easeOutCubic'], [0.235, -8.0, 'easeInQuad'], [0.30, -8.0, 'linear'], [0.48, -2.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]) },
-      Hand_L:     { pitch: K([[0, 0], [0.11, -6.0, 'easeOutCubic'], [0.235, -12.0, 'easeInQuad'], [0.30, -12.0, 'linear'], [0.46, -4.0, 'easeOutCubic'], [0.64, 0, 'easeInOutSine']]),
-                    roll: K([[0, 0], [0.11, 2.5, 'easeOutCubic'], [0.235, -1.5, 'easeInOutSine'], [0.46, 1.0, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
-    },
-    handLead:   { L: K([[0, 0], [0.11, 0.60, 'easeOutCubic'], [0.235, 1.0, 'easeOutCubic'], [0.30, 1.0, 'linear'], [0.52, 0.30, 'easeInOutSine'], [0.64, 0, 'easeInOutSine']]) },
-    handFollow: { L: K([[0, 0], [0.075, 0, 'linear'], [0.185, 0.50, 'easeInOutSine'], [0.235, 0.92, 'easeOutCubic'], [0.30, 1.0, 'easeOutSine'], [0.44, 0.40, 'easeInOutSine'], [0.62, 0, 'easeInOutSine'], [0.64, 0, 'linear']]) },
-  },
+    morphs: [
+      [LEAD_R, [[0, 0], [0.15, 0.45], [0.31, 1], [0.42, 1], [0.95, 0]]],
+      [FOLLOW_R, [[0, 0], [0.075, 0], [0.36, 1], [0.44, 1], [0.70, 0.35], [1.02, 0]]],
+    ],
+  }),
+  Boardroom: pressClip('R', POSE_SIDE),
+  ContentFactory: pressClip('R', POSE_CENTER, {
+    Torso: { yaw: [[0, 0], [0.29, 2.1], [0.37, 2.4], [0.475, 2.4], [1.2, 0]], pitch: [[0, 0], [0.29, 1.3], [0.37, 1.5], [0.475, 1.5], [1.2, 0]] },
+  }),
+  Results: pressClip('L', POSE_SIDE),
 };
 
 // ---------------------------------------------------------------------------
+// Critically damped spring, exact solution: stable and identical at any frame rate.
 class Spring {
-  constructor(omega, zeta) { this.x = 0; this.v = 0; this.omega = omega; this.zeta = zeta; }
+  constructor(omega) { this.x = 0; this.v = 0; this.omega = omega; }
   step(target, dt) {
-    // semi-implicit Euler with substeps for stability
-    const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
-    const h = dt / steps;
-    for (let i = 0; i < steps; i++) {
-      const a = -2 * this.zeta * this.omega * this.v - this.omega * this.omega * (this.x - target);
-      this.v += a * h;
-      this.x += this.v * h;
-    }
+    const w = this.omega, d = this.x - target, c = this.v + w * d, e = Math.exp(-w * dt);
+    this.x = target + (d + c * dt) * e;
+    this.v = (this.v - w * c * dt) * e;
     return this.x;
   }
 }
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+// Linear up to 80% of the limit, then eases into it: no hard stop when look, nod and idle add up.
+function softLimit(v, c) {
+  const a = Math.abs(v), k = 0.8 * c;
+  return a <= k ? v : Math.sign(v) * (k + (c - k) * Math.tanh((a - k) / (c - k)));
+}
+// Smooth aperiodic drift in about [-1, 1] (incommensurate sines), so sway never visibly loops.
+const drift = (t, s) => (Math.sin(t * 0.37 + s) + 0.6 * Math.sin(t * 0.83 + s * 2.1) + 0.3 * Math.sin(t * 1.51 + s * 3.7)) / 1.9;
 
-const AX = {
-  pitch: new THREE.Vector3(1, 0, 0),
-  yaw: new THREE.Vector3(0, 1, 0),
-  // roll + = top toward viewer's right = negative rotation about +Z
-  roll: new THREE.Vector3(0, 0, -1),
-};
-// For arms, roll + = raise outward. Left arm (+X side) outward = rotation about -Z; right arm outward = rotation about +Z.
-const ARM_ROLL_SIGN = { L: -1, R: 1 };
+const AX_X = new THREE.Vector3(1, 0, 0), AX_Y = new THREE.Vector3(0, 1, 0), AX_Z = new THREE.Vector3(0, 0, 1);
+const _D = new THREE.Quaternion(), _q = new THREE.Quaternion(), _inv = new THREE.Quaternion(), _rigQ = new THREE.Quaternion();
 
 export class UltronInteractiveController {
   constructor(root, opts = {}) {
@@ -253,101 +256,76 @@ export class UltronInteractiveController {
     this.rest = {};
     this.bind = this._bindBones(root);
     this.look = { x: 0, y: 0, inside: false, enabled: opts.lookEnabled !== false };
-    this.sx = new Spring(CONFIG.look.omegaFollow, CONFIG.look.zetaFollow);
-    this.sy = new Spring(CONFIG.look.omegaFollow, CONFIG.look.zetaFollow);
+    const L = CONFIG.look, A = CONFIG.armTrack;
+    this.gaze = { tx: 0, ty: 0 };                 // smoothed target
+    this.sx = new Spring(L.omegaFollow); this.sy = new Spring(L.omegaFollow);
+    this.nx = new Spring(L.omegaNeck); this.ny = new Spring(L.omegaNeck);
+    this.torsoYaw = new Spring(L.omegaTorso);
     this.time = 0;
     this.idleEnabled = opts.idleEnabled ?? CONFIG.idle.enabledByDefault;
     this.idleWeight = this.idleEnabled ? 1 : 0;
     this.reducedMotion = !!opts.reducedMotion;
-    this.active = null;         // { name, t, clip }
-    this.fadeOut = null;        // { offsets, t, dur } crossfade snapshot
+    this.breathPhase = 0; this.breathDepth = 1; this.breathPrevDepth = 1;
+    this.glance = { x: 0, y: 0, next: 2.5 };
+    this.active = null;                            // { name, t, clip, impacted }
+    // Clip layer: current value, previous value (for velocity) and the inertial residue of an interrupted gesture.
+    this.clipNow = new Float64Array(N_CH); this.clipPrev = new Float64Array(N_CH);
+    this.inP = new Float64Array(N_CH); this.inV = new Float64Array(N_CH);
+    this.inT = -1; this.lastDt = 1 / 60;
+    this.offsets = new Float64Array(N_CH);
     this.lastClickAt = -10;
     this.listeners = {};
     this.eyes = this._inspectEyes(root);
     this.surface = opts.surface || 'hero';
-    // Real-time arm cursor tracking (Joshua, Dec 22): the arm on the cursor's side lifts and aims at it.
-    const A = CONFIG.armTrack;
     this.arm = {
-      px: new Spring(A.omegaFollow, 1), py: new Spring(A.omegaFollow, 1),
-      wR: new Spring(A.omegaWeight, 1), wL: new Spring(A.omegaWeight, 1),
+      px: new Spring(A.omegaFollow), py: new Spring(A.omegaFollow),
+      wR: new Spring(A.omegaWeight), wL: new Spring(A.omegaWeight),
+      free: new Spring(A.omegaResume),             // 1 = tracking owns the arms, 0 = a press owns them
+      ready: READY.map(() => new Spring(A.omegaReady)),
       hover: null, lastMove: -10, lx: 0, ly: 0,
     };
+    this.arm.free.x = 1;
   }
 
   // Hovered pane (or null). While hovering a pane the tracking arm aims at that pane.
   setHoverDeck(d) { this.arm.hover = DECKS.includes(d) ? d : null; }
 
-  _armTrackOffsets(dt, add, deckActive) {
-    const A = CONFIG.armTrack, a = this.arm;
-    const idle = (this.time - a.lastMove) > A.idleSeconds;
-    const on = A.enabled && this.look.enabled && !this.reducedMotion && this.look.inside && !idle;
-    // Aim point: hovered pane overrides raw cursor.
-    let tx = this.look.x, ty = this.look.y;
-    if (on && a.hover) { const hp = A.hoverAim[a.hover]; tx = hp[0]; ty = hp[1]; }
-    if (!on) { tx = a.hover ? tx : tx; }
-    a.px.omega = on ? A.omegaFollow : A.omegaReturn;
-    a.py.omega = on ? A.omegaFollow : A.omegaReturn;
-    const x = a.px.step(on ? tx : a.px.x * 0 + 0, dt);
-    const y = a.py.step(on ? ty : 0, dt);
-    a.lx = x; a.ly = y;
-    // Side weights with a smooth crossfade band across the center.
-    const sR = on ? THREE.MathUtils.clamp((A.handoff + x) / (2 * A.handoff) * -1 + 1, 0, 1) : 0; // 1 when x <= -handoff
-    const wRt = on ? (x <= -A.handoff ? 1 : x >= A.handoff ? 0 : 1 - (x + A.handoff) / (2 * A.handoff)) : 0;
-    const wLt = on ? 1 - wRt : 0;
-    const wR = a.wR.step(wRt, dt), wL = a.wL.step(wLt, dt);
-    // Fade tracking out while a deck press plays (the press clip owns the arm), back in after.
-    const supT = deckActive ? 0 : 1;
-    this.armSuppress = (this.armSuppress ?? 1) + (supT - (this.armSuppress ?? 1)) * (1 - Math.exp(-dt / 0.07));
-    const sup = this.armSuppress;
-    const up = THREE.MathUtils.clamp(y, -1, 1); // +1 cursor high
-    for (const [side, w, sgn] of [['R', wR, 1], ['L', wL, -1]]) {
-      const k = Math.max(0, w) * sup;
-      if (k < 0.002) continue;
-      // horizontal aim: outward when the cursor is on this arm's own side, inward toward center otherwise
-      const sideX = side === 'R' ? -x : x;          // +1 = cursor far on this arm's side
-      const outward = THREE.MathUtils.clamp(sideX, -1, 1);
-      const lift = A.liftRoll + A.liftRollUp * Math.max(0, up) - A.lowerRollDown * Math.max(0, -up);
-      add('Shoulder_' + side, 'roll', A.shoulderRoll * k);
-      add('UpperArm_' + side, 'roll', (lift + A.aimRoll * outward) * k);
-      add('UpperArm_' + side, 'pitch', (A.reachPitch + A.reachPitchDown * Math.max(0, -up)) * k);
-      add('UpperArm_' + side, 'yaw', (-A.aimYaw * Math.min(0, outward) * sgn) * k);
-      add('Elbow_' + side, 'pitch', (A.elbowLift + A.elbowUp * Math.max(0, up) - A.elbowDown * Math.max(0, -up)) * k);
-      add('Wrist_' + side, 'roll', A.wristRoll * k);
-    }
-  }
-
   on(evt, fn) { (this.listeners[evt] ||= []).push(fn); }
-  _emit(evt, data) { (this.listeners[evt] || []).forEach((f) => f(data)); }
+  _emit(evt, data) { const l = this.listeners[evt]; if (l) for (let i = 0; i < l.length; i++) l[i](data); }
 
   _bindBones(root) {
-    const found = {};
-    let rigNode = null;
-    const skinned = [];
+    const found = {}, counts = {}, skinned = [];
+    let rigNode = null, morphs = 0;
+    root.updateWorldMatrix(true, true);
     root.traverse((o) => {
       if (o.name === RIG_NAME) rigNode = o;
-      if (o.isBone && BONE_CONTRACT.includes(o.name)) found[o.name] = o;
+      if (o.isBone) { counts[o.name] = (counts[o.name] || 0) + 1; if (BONE_CONTRACT.includes(o.name)) found[o.name] = o; }
       if (o.isSkinnedMesh) skinned.push(o);
+      if (o.morphTargetInfluences) morphs += o.morphTargetInfluences.length;
     });
     const missing = BONE_CONTRACT.filter((n) => !found[n]);
-    const duplicates = [];
-    const counts = {};
-    root.traverse((o) => { if (o.isBone) counts[o.name] = (counts[o.name] || 0) + 1; });
-    for (const n of BONE_CONTRACT) if ((counts[n] || 0) > 1) duplicates.push(n);
+    const duplicates = BONE_CONTRACT.filter((n) => counts[n] > 1);
     const wrongParent = [];
     for (const n of BONE_CONTRACT) {
       const b = found[n];
       if (b && (!b.parent || b.parent.name !== BONE_PARENT[n])) wrongParent.push(n + ' -> ' + (b.parent ? b.parent.name : 'none'));
     }
     const skinJoints = skinned.length ? skinned[0].skeleton.bones.map((b) => b.name) : [];
-    const skinMatches = skinJoints.length === 14 && BONE_CONTRACT.every((n) => skinJoints.includes(n));
-    let animations = 0, morphs = 0;
-    root.traverse((o) => { if (o.morphTargetInfluences) morphs += o.morphTargetInfluences.length; });
+    const skinMatches = skinJoints.length === N_BONES && BONE_CONTRACT.every((n) => skinJoints.includes(n));
     this.bones = found;
-    for (const n of BONE_CONTRACT) if (found[n]) this.rest[n] = found[n].quaternion.clone();
+    this.boneList = BONE_CONTRACT.map((n) => found[n] || null);
+    this.restQ = this.boneList.map((b) => (b ? b.quaternion.clone() : new THREE.Quaternion()));
+    this.restP = this.boneList.map((b) => (b ? b.position.clone() : new THREE.Vector3()));
+    this.worldQ = this.boneList.map(() => new THREE.Quaternion());
+    // World "up" expressed in each bone's parent frame (rest pose), for the small breathing lift.
+    this.upLocal = this.boneList.map((b) => (b && b.parent
+      ? new THREE.Vector3(0, 1, 0).applyMatrix3(new THREE.Matrix3().setFromMatrix4(b.parent.matrixWorld).invert()) : new THREE.Vector3()));
+    this.limit = BONE_CONTRACT.map((n) => CONFIG.clamps[n.replace(/_[LR]$/, '')] ?? 10);
+    BONE_CONTRACT.forEach((n, i) => { if (found[n]) this.rest[n] = this.restQ[i]; });
     this.bind = {
       rigFound: !!rigNode,
-      bound: BONE_CONTRACT.length - missing.length,
-      total: BONE_CONTRACT.length,
+      bound: N_BONES - missing.length,
+      total: N_BONES,
       missing, duplicates, wrongParent,
       skinJoints, skinMatches,
       morphTargets: morphs,
@@ -357,75 +335,40 @@ export class UltronInteractiveController {
     return this.bind;
   }
 
-  // Staged hand click morphs (Dec 23, 2026): HandLead_L/R (index + thumb lead into the tap shape) and
-  // HandFollow_L/R (middle/ring/pinky curl, driven ~75 ms behind). lead=1 & follow=1 == the previous closed-hand
-  // contact pose. Falls back to the older single HandClose_L/R targets if an older web GLB is loaded.
+  // Staged hand click morphs: HandLead_L/R (index + thumb lead into the tap shape) and HandFollow_L/R
+  // (middle/ring/pinky curl, driven ~75 ms behind). lead=1 & follow=1 is the closed-hand contact pose.
+  // Falls back to the older single HandClose_L/R targets if an older web GLB is loaded.
   _bindHandMorphs(root) {
-    this.handMorphs = [];
+    this.handMorphs = []; // { inf, ch } or, for old GLBs, { inf, closeL, closeR }
+    let names = [], meshes = 0;
     root.traverse((o) => {
-      if (!o.isMesh || !o.morphTargetDictionary || !o.morphTargetInfluences) return;
-      const d = o.morphTargetDictionary;
-      const hasStaged = d.HandLead_L !== undefined || d.HandLead_R !== undefined;
-      const hasClose = d.HandClose_L !== undefined || d.HandClose_R !== undefined;
-      if (!hasStaged && !hasClose) return;
-      this.handMorphs.push({ mesh: o, staged: hasStaged,
-        leadL: d.HandLead_L, leadR: d.HandLead_R, followL: d.HandFollow_L, followR: d.HandFollow_R,
-        L: d.HandClose_L, R: d.HandClose_R });
+      const d = o.isMesh && o.morphTargetDictionary, inf = o.morphTargetInfluences;
+      if (!d || !inf) return;
+      const staged = [d.HandLead_L, d.HandLead_R, d.HandFollow_L, d.HandFollow_R];
+      const isStaged = staged.some((i) => i !== undefined);
+      if (!isStaged && d.HandClose_L === undefined && d.HandClose_R === undefined) return;
+      this.handMorphs.push({ inf, isStaged, staged, L: d.HandClose_L, R: d.HandClose_R });
+      if (!meshes++) names = Object.keys(d);
     });
-    this.handClose = { L: 0, R: 0 };
-    this.handStage = { lead: { L: 0, R: 0 }, follow: { L: 0, R: 0 } };
-    this.handCloseFade = null;
-    this.bind.handMorphMeshes = this.handMorphs.length;
-    this.bind.handMorphNames = this.handMorphs.length ? Object.keys(this.handMorphs[0].mesh.morphTargetDictionary) : [];
+    this.hand = new Float64Array(4); // leadL, leadR, followL, followR
+    this.bind.handMorphMeshes = meshes;
+    this.bind.handMorphNames = names;
   }
 
-  _handTargets() {
-    const lead = { L: 0, R: 0 }, follow = { L: 0, R: 0 };
-    if (this.active) {
-      const c = this.active.clip;
-      for (const side of ['L', 'R']) {
-        if (c.handLead && c.handLead[side]) lead[side] = sampleTrack(c.handLead[side], this.active.t);
-        if (c.handFollow && c.handFollow[side]) follow[side] = sampleTrack(c.handFollow[side], this.active.t);
-        if (c.handClose && c.handClose[side]) { const v = sampleTrack(c.handClose[side], this.active.t); lead[side] = v; follow[side] = v; }
-      }
-    }
-    if (this.handCloseFade) {
-      const f = this.handCloseFade;
-      const w = 1 - Ease.easeInOutCubic(Math.min(1, f.t / f.dur));
-      if (w <= 0) this.handCloseFade = null;
-      else for (const side of ['L', 'R']) { lead[side] = Math.max(lead[side], f.lead[side] * w); follow[side] = Math.max(follow[side], f.follow[side] * w); }
-    }
-    return { lead, follow };
-  }
-
-  _applyHandClose() {
-    if (!this.handMorphs) return;
-    const { lead, follow } = this._handTargets();
-    for (const side of ['L', 'R']) {
-      this.handStage.lead[side] = THREE.MathUtils.clamp(lead[side], 0, 1);
-      this.handStage.follow[side] = THREE.MathUtils.clamp(follow[side], 0, 1);
-      this.handClose[side] = Math.max(this.handStage.lead[side], this.handStage.follow[side]);
-    }
-    for (const h of this.handMorphs) {
-      const inf = h.mesh.morphTargetInfluences;
-      for (const side of ['L', 'R']) {
-        if (h.staged) {
-          const li = side === 'L' ? h.leadL : h.leadR, fi = side === 'L' ? h.followL : h.followR;
-          if (li !== undefined) inf[li] = this.handStage.lead[side];
-          if (fi !== undefined) inf[fi] = this.handStage.follow[side];
-        } else {
-          const ci = side === 'L' ? h.L : h.R;
-          if (ci !== undefined) inf[ci] = this.handClose[side];
-        }
-      }
+  _applyHands(o) {
+    const h = this.hand;
+    for (let i = 0; i < 4; i++) h[i] = clamp(o[LEAD_L + i], 0, 1);
+    for (let k = 0; k < this.handMorphs.length; k++) {
+      const m = this.handMorphs[k];
+      if (m.isStaged) { for (let i = 0; i < 4; i++) if (m.staged[i] !== undefined) m.inf[m.staged[i]] = h[i]; }
+      else { if (m.L !== undefined) m.inf[m.L] = Math.max(h[0], h[2]); if (m.R !== undefined) m.inf[m.R] = Math.max(h[1], h[3]); }
     }
   }
 
   handCloseState() {
-    const st = this.handStage || { lead: { L: 0, R: 0 }, follow: { L: 0, R: 0 } };
-    return { L: +((this.handClose && this.handClose.L) || 0).toFixed(3), R: +((this.handClose && this.handClose.R) || 0).toFixed(3),
-      lead: { L: +st.lead.L.toFixed(3), R: +st.lead.R.toFixed(3) }, follow: { L: +st.follow.L.toFixed(3), R: +st.follow.R.toFixed(3) },
-      meshes: this.handMorphs ? this.handMorphs.length : 0, names: this.bind ? this.bind.handMorphNames : [] };
+    const h = this.hand, r = (v) => +v.toFixed(3);
+    return { L: r(Math.max(h[0], h[2])), R: r(Math.max(h[1], h[3])), lead: { L: r(h[0]), R: r(h[1]) }, follow: { L: r(h[2]), R: r(h[3]) },
+      meshes: this.handMorphs.length, names: this.bind.handMorphNames };
   }
 
   _inspectEyes(root) {
@@ -452,9 +395,8 @@ export class UltronInteractiveController {
   // ---- inputs -------------------------------------------------------------
   setPointer(nx, ny, inside = true) {
     const dz = CONFIG.look.deadzone;
-    const f = (v) => (Math.abs(v) < dz ? 0 : (v - Math.sign(v) * dz) / (1 - dz));
-    this.look.x = THREE.MathUtils.clamp(f(nx), -1, 1);
-    this.look.y = THREE.MathUtils.clamp(f(ny), -1, 1);
+    this.look.x = clamp(Math.abs(nx) < dz ? 0 : (nx - Math.sign(nx) * dz) / (1 - dz), -1, 1);
+    this.look.y = clamp(Math.abs(ny) < dz ? 0 : (ny - Math.sign(ny) * dz) / (1 - dz), -1, 1);
     this.look.inside = inside;
     if (Math.abs(nx - (this._pnx ?? 9)) > 0.002 || Math.abs(ny - (this._pny ?? 9)) > 0.002) this.arm.lastMove = this.time;
     this._pnx = nx; this._pny = ny;
@@ -462,6 +404,7 @@ export class UltronInteractiveController {
   pointerLeave() { this.look.inside = false; this.arm.hover = null; }
   setLookEnabled(v) { this.look.enabled = !!v; }
   setIdleEnabled(v) { this.idleEnabled = !!v; }
+  setReducedMotion(v) { this.reducedMotion = !!v; }
   setSurface(s) { this.surface = s; }
 
   triggerClick() {
@@ -480,157 +423,198 @@ export class UltronInteractiveController {
   }
 
   _start(name) {
-    if (this.active) {
-      if (this.active.clip.impactAt != null && !this.active.impacted) { this.active.impacted = true; this._emit('impact', this.active.name); }
-      if (this.handStage) this.handCloseFade = { lead: { ...this.handStage.lead }, follow: { ...this.handStage.follow }, t: 0, dur: CONFIG.deck.crossfadeSeconds };
-      this.fadeOut = { offsets: this._sampleClip(this.active.clip, this.active.t), t: 0, dur: CONFIG.deck.crossfadeSeconds };
+    const a = this.active;
+    if (a && a.clip.impactAt != null && !a.impacted) { a.impacted = true; this._emit('impact', a.name); }
+    // Inertial handover: carry the pose AND its velocity out of whatever was playing, then decay it.
+    if (a || this.inT >= 0) {
+      for (let i = 0; i < N_CH; i++) { this.inP[i] = this.clipNow[i]; this.inV[i] = (this.clipNow[i] - this.clipPrev[i]) / this.lastDt; }
+      this.inT = 0;
     }
-    this.active = { name, t: 0, clip: CLIPS[name] };
+    this.active = { name, t: 0, clip: CLIPS[name], impacted: false };
     this._emit('state', name);
   }
 
-  _sampleClip(clip, t) {
-    const out = {};
-    for (const [bone, chans] of Object.entries(clip.tracks)) {
-      out[bone] = {};
-      for (const [ch, keys] of Object.entries(chans)) out[bone][ch] = sampleTrack(keys, t);
-    }
-    return out;
-  }
-
-  // ---- per-frame ----------------------------------------------------------
+  // ---- per-frame (allocation-free) -----------------------------------------
   update(dt) {
-    dt = Math.min(Math.max(dt, 0), 0.5); // tolerate slow frames (software GL); springs sub-step internally
+    dt = clamp(dt, 0, 0.5); // the springs are exact, so slow frames stay stable
+    if (dt === 0) return;
     this.time += dt;
-    const offsets = {}; // bone -> {pitch, yaw, roll} degrees
-    const add = (bone, ch, v) => { (offsets[bone] ||= { pitch: 0, yaw: 0, roll: 0 })[ch] += v; };
+    const o = this.offsets; o.fill(0);
+    const deck = this.active !== null && this.active.clip.deck === true;
+    const A = CONFIG.armTrack, free = this.arm.free;
+    const handBack = !deck || this.active.t > this.active.clip.resumeAt; // tracking resumes during the soft release
+    free.omega = handBack ? A.omegaResume : A.omegaSuppress;
+    free.step(handBack ? 1 : 0, dt);
 
-    // 1) Idle breathing + micro-sway (optional; PRD default is still)
-    const idleTarget = this.idleEnabled && !this.reducedMotion ? 1 : 0;
-    this.idleWeight += (idleTarget - this.idleWeight) * (1 - Math.exp(-dt / (CONFIG.idle.fadeSeconds / 3)));
-    if (this.idleWeight > 0.001) {
-      const I = CONFIG.idle, w = this.idleWeight;
-      const breath = Math.sin(2 * Math.PI * I.breathHz * this.time);
-      const sway = Math.sin(2 * Math.PI * I.armSwayHz * this.time);
-      add('Torso', 'pitch', -I.torsoPitchDeg * breath * w * 0.5 - I.torsoPitchDeg * 0.5 * w); // rise on inhale
-      add('Shoulder_L', 'roll', I.shoulderSwayDeg * breath * w);
-      add('Shoulder_R', 'roll', I.shoulderSwayDeg * breath * w);
-      add('UpperArm_L', 'roll', I.armSwayDeg * sway * w);
-      add('UpperArm_R', 'roll', -I.armSwayDeg * sway * w * 0.9);
-      add('Elbow_L', 'pitch', I.elbowSwayDeg * Math.sin(2 * Math.PI * I.armSwayHz * this.time + 0.8) * w);
-      add('Elbow_R', 'pitch', I.elbowSwayDeg * Math.sin(2 * Math.PI * I.armSwayHz * this.time + 1.9) * w);
-    }
+    this._idle(o, dt);
+    this._gaze(o, dt, deck);
+    this._armTrack(o, dt);
+    this._clip(o, dt);
 
-    // 2) Cursor-tracking head + neck follow (suppressed while a deck reaction plays, blended)
-    const L = CONFIG.look;
-    const deckBusy = this.active && this.active.name !== 'Click';
-    const lookOn = this.look.enabled && !this.reducedMotion && this.look.inside && !deckBusy;
-    const tx = lookOn ? this.look.x : 0;
-    const ty = lookOn ? this.look.y : 0;
-    const returning = !lookOn;
-    this.sx.omega = returning ? L.omegaReturn : L.omegaFollow;
-    this.sy.omega = returning ? L.omegaReturn : L.omegaFollow;
-    const lx = this.sx.step(tx, dt);
-    const ly = this.sy.step(ty, dt);
-    // pointer right (+x) -> turn toward viewer's right (+yaw); pointer up (+y) -> look up (-pitch)
-    const yawTotal = lx * L.yawMaxDeg * this._surfaceLookScale();
-    const pitchTotal = -ly * L.pitchMaxDeg * this._surfaceLookScale();
-    add('Neck', 'yaw', yawTotal * L.neckShare);
-    add('Head', 'yaw', yawTotal * L.headShare);
-    add('Neck', 'pitch', pitchTotal * L.neckShare);
-    add('Head', 'pitch', pitchTotal * L.headShare);
-
-    // 2b) Real-time arm cursor tracking (lift + aim), suppressed while a deck press plays
-    this._armTrackOffsets(dt, add, !!(this.active && this.active.clip.deck));
-
-    // 3) Active clip (click gesture or deck reaction), including its own return-to-idle tail
-    if (this.active) {
-      this.active.t += dt;
-      if (this.active.clip.impactAt != null && !this.active.impacted && this.active.t >= this.active.clip.impactAt) {
-        this.active.impacted = true;
-        this._emit('impact', this.active.name);
-      }
-      const cur = this._sampleClip(this.active.clip, this.active.t);
-      let fade = null;
-      if (this.fadeOut) {
-        this.fadeOut.t += dt;
-        const w = 1 - Ease.easeInOutCubic(Math.min(1, this.fadeOut.t / this.fadeOut.dur));
-        fade = { offsets: this.fadeOut.offsets, w };
-        if (w <= 0) this.fadeOut = null;
-      }
-      for (const [bone, chans] of Object.entries(cur)) for (const [ch, v] of Object.entries(chans)) add(bone, ch, v);
-      if (fade) for (const [bone, chans] of Object.entries(fade.offsets)) for (const [ch, v] of Object.entries(chans)) add(bone, ch, v * fade.w);
-      if (this.active.t >= this.active.clip.duration) {
-        if (this.active.clip.impactAt != null && !this.active.impacted) this._emit('impact', this.active.name);
-        this.active = null;
-        this.fadeOut = null;
-        this._emit('state', 'Idle');
-      }
-    } else if (this.fadeOut) {
-      this.fadeOut = null;
-    }
-
-    if (this.handCloseFade) this.handCloseFade.t += dt;
-    this._applyHandClose();
-
-    // 4) Clamp and apply in hierarchy order
-    this._apply(offsets);
-    this.currentOffsets = offsets;
+    this._applyHands(o);
+    this._apply(o);
     // Always-on eyes: guard against any accidental change.
     if (this._eyeMat && this._eyeMat.emissiveIntensity !== this._eyeIntensity0) this._eyeMat.emissiveIntensity = this._eyeIntensity0;
   }
 
-  _surfaceLookScale() { return this.surface === 'herdr' ? 0.7 : 1.0; }
-
-  _clampFor(bone, ch, v) {
-    const L = CONFIG.look;
-    if (bone === 'Head') {
-      const c = ch === 'yaw' ? L.headYawClampDeg : ch === 'pitch' ? L.headPitchClampDeg : L.headRollClampDeg;
-      return THREE.MathUtils.clamp(v, -c, c);
-    }
-    if (bone === 'Neck') {
-      const c = ch === 'yaw' ? L.neckYawClampDeg : ch === 'pitch' ? L.neckPitchClampDeg : 3;
-      return THREE.MathUtils.clamp(v, -c, c);
-    }
-    const key = bone.replace(/_[LR]$/, '');
-    const c = CONFIG.clamps[key] ?? 10;
-    return THREE.MathUtils.clamp(v, -c, c);
+  // 0 (empty) .. 1 (full) at `lag` cycles behind the chest.
+  _breath(lag) {
+    const I = CONFIG.idle;
+    let p = this.breathPhase - lag, depth = this.breathDepth;
+    if (p < 0) { p += 1; depth = this.breathPrevDepth; }
+    let v;
+    if (p < I.inhale) v = 0.5 - 0.5 * Math.cos(Math.PI * p / I.inhale);
+    else if ((p -= I.inhale) < I.top) v = 1;
+    else if ((p -= I.top) < I.exhale) v = 0.5 + 0.5 * Math.cos(Math.PI * Math.pow(p / I.exhale, 0.85)); // quicker let-go, long tail
+    else v = 0;
+    return v * depth;
   }
 
-  _apply(offsets) {
-    const order = ['Root', 'Torso', 'Neck', 'Head', 'Shoulder_L', 'UpperArm_L', 'Elbow_L', 'Wrist_L', 'Hand_L',
-      'Shoulder_R', 'UpperArm_R', 'Elbow_R', 'Wrist_R', 'Hand_R'];
-    const pq = new THREE.Quaternion(), inv = new THREE.Quaternion(), D = new THREE.Quaternion();
-    const q = new THREE.Quaternion();
-    for (const name of order) {
-      const bone = this.bones[name];
-      if (!bone) continue;
-      const o = offsets[name] || { pitch: 0, yaw: 0, roll: 0 };
-      // Rig check (Dec 22): on this rig a +rotation about world X swings the hanging arms BACKWARD (-Z),
-      // and the authored arm roll came out inward. Character-space convention for arms:
-      // pitch + = swing forward toward viewer, roll + = raise outward. So arm pitch/roll are negated here.
-      const isArm = /^(Shoulder|UpperArm|Elbow|Wrist|Hand)_[LR]$/.test(name);
-      const armSign = isArm ? -1 : 1;
-      const pitch = this._clampFor(name, 'pitch', o.pitch) * armSign;
-      const yaw = this._clampFor(name, 'yaw', o.yaw);
-      let roll = this._clampFor(name, 'roll', o.roll) * armSign;
-      // Build character-space delta D = yaw * pitch * roll
-      D.identity();
-      q.setFromAxisAngle(AX.yaw, yaw * DEG); D.multiply(q);
-      q.setFromAxisAngle(AX.pitch, pitch * DEG); D.multiply(q);
-      let rollSign = -1; // default AX.roll already negated
-      const m = name.match(/_([LR])$/);
-      if (m && /Shoulder|UpperArm|Elbow|Wrist|Hand/.test(name)) rollSign = ARM_ROLL_SIGN[m[1]] * -1;
-      q.setFromAxisAngle(AX.roll, roll * rollSign * DEG); D.multiply(q);
-      // local offset = P^-1 * D * P, where P = parent world rotation (parents already updated)
-      bone.parent.updateWorldMatrix(true, false);
-      bone.parent.getWorldQuaternion(pq);
-      inv.copy(pq).invert();
-      const local = inv.multiply(D).multiply(pq);
-      bone.quaternion.copy(local).multiply(this.rest[name]);
-      bone.updateWorldMatrix(false, false);
+  // 1) Idle: breathing plus slow, aperiodic weight shift.
+  _idle(o, dt) {
+    const I = CONFIG.idle, t = this.time;
+    this.idleWeight += ((this.idleEnabled && !this.reducedMotion ? 1 : 0) - this.idleWeight) * (1 - Math.exp(-dt / (I.fadeSeconds / 3)));
+    const w = this.idleWeight;
+    this.lift = this.liftL = this.liftR = 0;
+    if (w < 0.001) return;
+    this.breathPhase += dt * I.breathHz * (1 + I.rateVar * drift(t * 0.6, 4.2));
+    if (this.breathPhase >= 1) { // new breath: a slightly different depth, chosen while the chest is at rest
+      this.breathPhase -= 1; this.breathPrevDepth = this.breathDepth;
+      this.breathDepth = 1 - I.depthVar * Math.random();
     }
+    const still = 0.25 + 0.75 * this.arm.free.x; // calmer body while the hand is aiming at a pane
+    const c = this._breath(0) * w, sL = this._breath(I.lagShoulderL) * w, sR = this._breath(I.lagShoulderR) * w;
+    const aL = this._breath(I.lagArmL) * w, aR = this._breath(I.lagArmR) * w;
+    o[B.Torso + PITCH] -= I.torsoPitchDeg * c * still;
+    o[B.Torso + ROLL] += I.swayRollDeg * drift(t, 0.7) * w * still;
+    o[B.Torso + YAW] += I.swayYawDeg * drift(t * 0.8, 2.9) * w * still;
+    this.lift = I.torsoRise * c * still; this.liftL = I.shoulderRise * sL * still; this.liftR = I.shoulderRise * 0.93 * sR * still;
+    o[B.Shoulder_L + ROLL] += I.shoulderRollDeg * sL * still;
+    o[B.Shoulder_R + ROLL] += I.shoulderRollDeg * 0.9 * sR * still;
+    o[B.UpperArm_L + ROLL] += (I.armRollDeg * aL + I.armDriftDeg * drift(t, 5.1)) * still * w;
+    o[B.UpperArm_R + ROLL] += (I.armRollDeg * aR + I.armDriftDeg * drift(t, 8.3)) * still * w;
+    o[B.Elbow_L + PITCH] += (I.elbowPitchDeg * aL + I.armDriftDeg * drift(t, 6.6)) * still * w;
+    o[B.Elbow_R + PITCH] += (I.elbowPitchDeg * aR + I.armDriftDeg * drift(t, 9.7)) * still * w;
+    o[B.Neck + PITCH] += I.neckPitchDeg * this._breath(I.lagNeck) * w;
+    o[B.Head + PITCH] += (I.headPitchDeg * this._breath(I.lagHead) + I.headDriftPitchDeg * drift(t * 1.1, 1.3)) * w;
+    o[B.Head + YAW] += I.headDriftYawDeg * drift(t * 0.9, 3.4) * w;
+    o[B.Head + ROLL] += I.headDriftRollDeg * drift(t * 0.7, 7.9) * w;
+    o[LEAD_L] += I.fingerDrift * (0.5 + 0.5 * drift(t * 1.3, 1.9)) * w;
+    o[LEAD_R] += I.fingerDrift * (0.5 + 0.5 * drift(t * 1.3, 4.8)) * w;
+    o[FOLLOW_L] += I.fingerDrift * (0.5 + 0.5 * drift(t * 1.1, 6.2)) * w;
+    o[FOLLOW_R] += I.fingerDrift * (0.5 + 0.5 * drift(t * 1.1, 0.4)) * w;
   }
+
+  // 2) One gaze target drives the whole head: pressed pane > cursor > small idle glances.
+  _gaze(o, dt, deck) {
+    const L = CONFIG.look, I = CONFIG.idle, g = this.glance;
+    let tx = 0, ty = 0, omega = L.omegaReturn;
+    if (this.reducedMotion || !this.look.enabled) { /* centered */ }
+    else if (deck && this.active.t < this.active.clip.glanceUntil) {
+      const aim = CONFIG.armTrack.hoverAim[this.active.name]; tx = aim[0]; ty = aim[1]; omega = L.omegaGlance;
+    } else if (this.look.inside) { tx = this.look.x; ty = this.look.y; omega = L.omegaFollow; }
+    else if (this.idleWeight > 0.5) {
+      if (this.time > g.next) {
+        const home = Math.random() < 0.4; // often just come back to the viewer
+        g.x = home ? 0 : (Math.random() * 2 - 1) * I.glanceYaw; g.y = home ? 0 : (Math.random() * 2 - 1) * I.glancePitch;
+        g.next = this.time + I.glanceMin + Math.random() * (I.glanceMax - I.glanceMin);
+      }
+      tx = g.x; ty = g.y;
+    }
+    const k = 1 - Math.exp(-dt / L.targetSmoothing);
+    this.gaze.tx += (tx - this.gaze.tx) * k; this.gaze.ty += (ty - this.gaze.ty) * k;
+    this.sx.omega = this.sy.omega = omega;
+    const hx = this.sx.step(this.gaze.tx, dt), hy = this.sy.step(this.gaze.ty, dt);
+    const nx = this.nx.step(hx, dt), ny = this.ny.step(hy, dt); // the neck trails the head
+    const s = this.surface === 'herdr' ? 0.7 : 1, yaw = L.yawMaxDeg * s, pitch = L.pitchMaxDeg * s;
+    o[B.Neck + YAW] += nx * yaw * L.neckShare; o[B.Neck + PITCH] -= ny * pitch * L.neckShare;
+    o[B.Head + YAW] += hx * yaw * L.headShare; o[B.Head + PITCH] -= hy * pitch * L.headShare;
+    o[B.Head + ROLL] += nx * yaw * L.headRollPerYaw;
+    o[B.Torso + YAW] += this.torsoYaw.step(deck ? 0 : hx, dt) * L.torsoYawDeg * s * this.arm.free.x;
+  }
+
+  // 3) The arm on the cursor's side lifts and aims at it (or at the hovered pane).
+  _armTrack(o, dt) {
+    const A = CONFIG.armTrack, a = this.arm;
+    const on = A.enabled && this.look.enabled && !this.reducedMotion && this.look.inside && (this.time - a.lastMove) <= A.idleSeconds;
+    let tx = 0, ty = 0;
+    if (on) { const aim = a.hover ? A.hoverAim[a.hover] : null; tx = aim ? aim[0] : this.look.x; ty = aim ? aim[1] : this.look.y; }
+    a.px.omega = a.py.omega = on ? A.omegaFollow : A.omegaReturn;
+    const x = a.lx = a.px.step(tx, dt), y = a.ly = a.py.step(ty, dt);
+    const u = clamp((A.handoff - x) / (2 * A.handoff), 0, 1), right = u * u * (3 - 2 * u); // smooth crossfade across the center
+    let freeR = 1, freeL = 1;
+    for (let i = 0; i < READY.length; i++) {
+      const R = READY[i], w = a.ready[i].step(on && a.hover === R.deck ? 1 : 0, dt);
+      if (R.base === B.Shoulder_R) freeR -= w; else freeL -= w;
+      if (i === 1) freeL -= w; // the right hand takes the center pane; the left rests
+      const k = w * a.free.x;
+      if (k < 0.0005) continue;
+      for (let j = 0; j < 15; j++) o[R.base + j] += R.pose[j] * (j % 3 === YAW ? R.yaw : 1) * k;
+      o[R.lead] += 0.3 * k; o[R.follow] += 0.22 * k; // relaxed, half-curled fingers
+    }
+    this._armPose(o, B.Shoulder_R, a.wR.step(on ? right : 0, dt) * Math.max(0, freeR) * a.free.x, -x, y, 1);
+    this._armPose(o, B.Shoulder_L, a.wL.step(on ? 1 - right : 0, dt) * Math.max(0, freeL) * a.free.x, x, y, -1);
+  }
+  // `s` is the shoulder's channel base; UpperArm, Elbow, Wrist follow it in the bone contract order.
+  _armPose(o, s, k, outward, y, sgn) {
+    if (k < 0.0005) return;
+    const A = CONFIG.armTrack, up = clamp(y, 0, 1), down = clamp(-y, 0, 1);
+    outward = clamp(outward, -1, 1);
+    o[s + ROLL] += A.shoulderRoll * k;
+    o[s + 3 + ROLL] += (A.liftRoll + A.liftRollUp * up - A.lowerRollDown * down + A.aimRoll * outward) * k;
+    o[s + 3 + PITCH] += (A.reachPitch + A.reachPitchDown * down) * k;
+    o[s + 3 + YAW] -= A.aimYaw * Math.min(0, outward) * sgn * k;
+    o[s + 6 + PITCH] += (A.elbowLift + A.elbowUp * up - A.elbowDown * down) * k;
+    o[s + 9 + ROLL] += A.wristRoll * k;
+  }
+
+  // 4) Gesture layer (tap or pane press) plus the decaying residue of anything it interrupted.
+  _clip(o, dt) {
+    const now = this.clipNow, a = this.active;
+    this.clipPrev.set(now); this.lastDt = dt;
+    if (!a && this.inT < 0) return;
+    now.fill(0);
+    if (a) {
+      a.t += dt;
+      const keys = a.clip.keys;
+      for (let i = 0; i < keys.length; i++) now[keys[i].index] += sampleKeys(keys[i], a.t);
+    }
+    if (this.inT >= 0) {
+      const w = CONFIG.deck.blendOmega, t = (this.inT += dt), e = Math.exp(-w * t);
+      if (e * (1 + w * t) < 1e-4) this.inT = -1;
+      else for (let i = 0; i < N_CH; i++) now[i] += (this.inP[i] + (this.inV[i] + w * this.inP[i]) * t) * e;
+    }
+    for (let i = 0; i < N_CH; i++) o[i] += now[i];
+    if (!a) return;
+    if (a.clip.impactAt != null && !a.impacted && a.t >= a.clip.impactAt) { a.impacted = true; this._emit('impact', a.name); }
+    if (this.active === a && a.t >= a.clip.duration) { this.active = null; this._emit('state', 'Idle'); }
+  }
+
+  // 5) Limit and write bone transforms, parents first, tracking world rotations without touching matrices.
+  _apply(o) {
+    const L = CONFIG.look, rig = this.boneList[0] && this.boneList[0].parent;
+    if (!rig) return;
+    rig.getWorldQuaternion(_rigQ);
+    for (let i = 0; i < N_BONES; i++) {
+      const bone = this.boneList[i]; if (!bone) continue;
+      const c = i * 3, side = SIDE[i];
+      let p = o[c], y = o[c + 1], r = o[c + 2];
+      if (i === 3) { p = softLimit(p, L.headPitchClampDeg); y = softLimit(y, L.headYawClampDeg); r = softLimit(r, L.headRollClampDeg); }
+      else if (i === 2) { p = softLimit(p, L.neckPitchClampDeg); y = softLimit(y, L.neckYawClampDeg); r = softLimit(r, 3); }
+      else { const m = this.limit[i]; p = clamp(p, -m, m); y = clamp(y, -m, m); r = clamp(r, -m, m); }
+      // Hanging arms swing forward with a NEGATIVE rotation about world X; roll + raises each arm outward.
+      if (side) { p = -p; if (side === 'R') r = -r; } else r = -r;
+      _D.setFromAxisAngle(AX_Y, y * DEG)
+        .multiply(_q.setFromAxisAngle(AX_X, p * DEG))
+        .multiply(_q.setFromAxisAngle(AX_Z, r * DEG));
+      const P = PARENT_INDEX[i] < 0 ? _rigQ : this.worldQ[PARENT_INDEX[i]];
+      // local offset = P^-1 * D * P (P = parent world rotation), applied on top of the rest pose
+      bone.quaternion.copy(_inv.copy(P).invert()).multiply(_D).multiply(P).multiply(this.restQ[i]);
+      this.worldQ[i].multiplyQuaternions(P, bone.quaternion);
+    }
+    this._rise(1, this.lift); this._rise(4, this.liftL); this._rise(9, this.liftR);
+  }
+  _rise(i, h) { const b = this.boneList[i]; if (b) b.position.copy(this.restP[i]).addScaledVector(this.upLocal[i], h); }
 
   getState() {
     return {

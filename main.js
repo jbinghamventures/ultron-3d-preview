@@ -9,13 +9,18 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt/meshopt_decoder.module.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import {
-  MODEL_URL, CONSOLE_URL, BONE_CONTRACT, DECKS, DECK_LABELS, UltronInteractiveController,
+  MODEL_URL, CONSOLE_URL, BONE_CONTRACT, DECKS, DECK_LABELS, LED_EYE_COLOR, UltronInteractiveController,
 } from './ultronInteractiveController.js';
 
 const params = new URLSearchParams(location.search);
+// ?bg=transparent: page and WebGL clear are alpha 0 so the host page (pure-white Flash hero) shows through.
+const TRANSPARENT = params.get('bg') === 'transparent';
+document.documentElement.classList.toggle('bg-transparent', TRANSPARENT);
 const canvas = document.getElementById('stage');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: params.get('capture') === '1' }); // zero-copy swaps by default; ?capture=1 only for screenshot scripts
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.get('capture') === '1' }); // zero-copy swaps by default; ?capture=1 only for screenshot scripts
+const MAX_PIXEL_RATIO = 2;
+let pixelRatioCap = MAX_PIXEL_RATIO; // the frame governor may lower this to 1.5 on sustained slow frames
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -25,15 +30,18 @@ const scene = new THREE.Scene();
 // the dark-studio HDRI v3 used by the earlier approved model-viewer page. The previous bright
 // RoomEnvironment + strong front key light washed the glossy black carbon into silver-gray.
 const BACKDROP = 0x060709;
-scene.background = new THREE.Color(BACKDROP);
-renderer.setClearColor(BACKDROP, 1);
+scene.background = TRANSPARENT ? null : new THREE.Color(BACKDROP);
+if (TRANSPARENT) renderer.setClearColor(0x000000, 0); else renderer.setClearColor(BACKDROP, 1);
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envReady = false;
-new HDRLoader().load(new URL('./studio_obsidian_v3.hdr', import.meta.url).href, (hdr) => {
-  hdr.mapping = THREE.EquirectangularReflectionMapping;
-  scene.environment = pmrem.fromEquirectangular(hdr).texture;
-  hdr.dispose();
-  envReady = true;
+const envPromise = new Promise((resolve) => {
+  new HDRLoader().load(new URL('./studio_obsidian_v3.hdr', import.meta.url).href, (hdr) => {
+    hdr.mapping = THREE.EquirectangularReflectionMapping;
+    scene.environment = pmrem.fromEquirectangular(hdr).texture;
+    hdr.dispose(); pmrem.dispose();
+    envReady = true;
+    resolve();
+  }, undefined, (e) => { console.error('Ultron environment failed to load', e); resolve(); });
 });
 scene.environmentIntensity = 1.0;
 
@@ -61,35 +69,39 @@ let mode = normalizeMode(params.get('mode')) || normalizeMode(params.get('surfac
 const embed = params.get('embed') === '1' || params.get('embed') === 'true';
 if (embed) document.body.classList.add('embed');
 
-function resize() {
-  const w = canvas.clientWidth || window.innerWidth;
-  const h = canvas.clientHeight || window.innerHeight;
-  if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio())) {
-    renderer.setSize(w, h, false);
-  }
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+// Canvas size and page rect, measured only when they can actually change (ResizeObserver / scroll / mode switch).
+// Nothing in the animation loop or the pointer handlers ever reads layout.
+const view = { left: 0, top: 0, w: 1, h: 1 };
+function refreshCanvasRect() {
+  const r = canvas.getBoundingClientRect();
+  view.left = r.left; view.top = r.top;
+  view.w = r.width || window.innerWidth || 1; view.h = r.height || window.innerHeight || 1;
 }
-function onViewportChange() { resize(); frameCamera(); refreshCanvasRect(); }
-window.addEventListener('resize', onViewportChange);
-if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
+function resize() {
+  refreshCanvasRect();
+  const pr = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
+  if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
+  if (canvas.width !== Math.floor(view.w * pr) || canvas.height !== Math.floor(view.h * pr)) renderer.setSize(view.w, view.h, false);
+  frameCamera();
+}
+// Resizing clears the drawing buffer, so repaint in the same frame: no blank flash while the window is dragged.
+function onViewportChange() { resize(); if (ready) renderer.render(scene, camera); }
+new ResizeObserver(onViewportChange).observe(canvas);
+window.addEventListener('resize', onViewportChange); // also covers a devicePixelRatio change (zoom, other display)
 
 function frameCamera() {
   const s = MODES[mode];
-  camera.fov = s.fov;
-  const w = canvas.clientWidth || window.innerWidth;
-  const h = canvas.clientHeight || window.innerHeight;
-  const aspect = w / h;
+  const aspect = view.w / view.h;
   const t = Math.tan(THREE.MathUtils.degToRad(s.fov / 2));
-  const distV = s.halfH / t;
-  const distH = s.halfW / (t * aspect);
-  const dist = Math.max(s.minDist, distV, distH);
+  const dist = Math.max(s.minDist, s.halfH / t, s.halfW / (t * aspect));
+  camera.fov = s.fov;
+  camera.aspect = aspect;
   camera.position.set(s.target.x, s.target.y + 0.02, s.target.z + dist);
   camera.lookAt(s.target);
-  camera.aspect = aspect;
   camera.updateProjectionMatrix();
 }
 
+let ready = false; // set once everything is loaded, compiled and uploaded
 let controller = null;
 let modelRoot = null;
 let consoleRoot = null;
@@ -127,6 +139,47 @@ function applyUltronAnisotropy(root) {
     }
   });
   window.__ULTRON_ANISO__ = { max, applied: n };
+}
+
+// The 28 LED dots: exact brand color #EEF6FF (written after tone mapping, which would clip them to plain white),
+// plus a soft halo on the visor, gathered from the same LED map (no post-processing pass, no extra draw call).
+function applyLedGlow(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLed = { value: new THREE.Color(LED_EYE_COLOR) };
+    sh.fragmentShader = 'uniform vec3 uLed;\n' + sh.fragmentShader
+      .replace('#include <emissivemap_fragment>', `
+        vec2 ledUv = vEmissiveMapUv;
+        float ledCore = texture2D( emissiveMap, ledUv ).g;
+        float ledHalo = 0.0;
+        if ( ledUv.y > 0.32 && ledUv.y < 0.68 ) {
+          for ( int i = 0; i < 24; i ++ ) { // Gaussian-weighted golden-angle disc over a pre-blurred mip
+            float r = sqrt( ( float( i ) + 0.5 ) / 24.0 ), a = float( i ) * 2.39996;
+            ledHalo += exp( -3.6 * r * r ) * textureLod( emissiveMap, ledUv + 0.056 * r * vec2( cos( a ), sin( a ) ), 6.0 ).g;
+          }
+          ledHalo *= smoothstep( 0.0, 0.04, ledUv.x ) * smoothstep( 1.0, 0.96, ledUv.x ) / 7.2; // fade out at the visor's UV seam
+        }
+        totalEmissiveRadiance = uLed * ( totalEmissiveRadiance * ledCore + vec3( 0.36, 0.60, 1.0 ) * ledHalo * 0.62 );`)
+      .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
+        gl_FragColor.rgb = mix( gl_FragColor.rgb, sRGBTransferOETF( vec4( uLed, 1.0 ) ).rgb, smoothstep( 0.25, 0.75, ledCore ) );`);
+  };
+}
+// Flat joint brackets can mirror a studio softbox head-on and flash near-white, which reads as a hole in the arm on a
+// white page. Roll off only the hottest reflections of the dark metal; everything below the knee is untouched.
+function applyMetalRolloff(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float hot = max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) );
+      if ( hot > 0.10 ) outgoingLight *= ( 0.10 + 0.16 * ( 1.0 - exp( ( 0.10 - hot ) / 0.16 ) ) ) / hot;
+      #include <opaque_fragment>`);
+  };
+}
+function applyMaterialFinish(root) {
+  root.traverse((o) => {
+    const m = o.isMesh && o.material;
+    if (!m) return;
+    if (m.name === 'Head_Glass' && m.emissiveMap) applyLedGlow(m);
+    if (m.name === 'Hardware_DarkMetal') applyMetalRolloff(m);
+  });
 }
 
 // ---- console panes -----------------------------------------------------------
@@ -171,9 +224,10 @@ const PANE_LABEL_TEX = {
 };
 const paneLabelState = { loaded: 0, error: null };
 const texLoader = new THREE.TextureLoader();
+const labelPromises = [];
 function applyPaneLabel(d) {
   const p = panes[d]; if (!p) return;
-  texLoader.load(new URL(PANE_LABEL_TEX[d], import.meta.url).href, (tex) => {
+  labelPromises.push(new Promise((resolve) => texLoader.load(new URL(PANE_LABEL_TEX[d], import.meta.url).href, (tex) => {
     const old = p.mat.map;
     tex.flipY = false; // glTF UV convention, same as the baked pane textures
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -187,7 +241,8 @@ function applyPaneLabel(d) {
     p.labelTex = tex;
     if (old && old !== tex) old.dispose();
     paneLabelState.loaded++;
-  }, undefined, (e) => { paneLabelState.error = String(e && e.message || e); });
+    resolve();
+  }, undefined, (e) => { paneLabelState.error = String(e && e.message || e); resolve(); })));
 }
 
 // ---- green checkmark completion state per pane ----------------------------------
@@ -265,7 +320,7 @@ function resetChecks() {
 }
 
 function updateChecks(dt) {
-  const all = DECKS.every((d) => checked[d]);
+  const all = checked.Boardroom && checked.ContentFactory && checked.Results;
   if (all && !allPulse) allPulse = { t: 0 };
   if (!all) allPulse = null;
   if (allPulse) allPulse.t += dt;
@@ -288,7 +343,6 @@ function updateChecks(dt) {
       const u = allPulse.t;
       const pulse = u < 1.2 ? Math.sin(Math.PI * Math.min(1, u / 1.2)) : 0;
       sc *= 1 + 0.08 * pulse;
-      op = Math.min(1, op + 0.0);
       p.check.material.color.setRGB(1 + 0.35 * pulse, 1 + 0.35 * pulse, 1 + 0.35 * pulse);
     } else {
       p.check.material.color.setRGB(1, 1, 1);
@@ -296,13 +350,8 @@ function updateChecks(dt) {
     p.check.material.opacity = op;
     p.check.scale.set(sc, sc, 1);
     p.check.visible = op > 0.01;
-    // subtle completion tint on the pane surface itself
-    if (a.on) {
-      p.mat.emissive.lerp(CHECK_EMISSIVE, 0.0);
-    }
   }
 }
-const CHECK_EMISSIVE = new THREE.Color(CHECK_COLOR);
 
 function updateHighlights(dt) {
   for (const d of DECKS) {
@@ -319,7 +368,10 @@ function updateHighlights(dt) {
 // ---- pane press reaction: depression + spring-back bounce + contact ripple -----------
 const press = {};   // deck -> { t, active }
 const ripples = {}; // deck -> mesh
-const PRESS_DEPTH = 0.02; // world units along -Y (pane normal is near-vertical)
+const PRESS_DEPTH = 0.014; // console-local units along -Y (into the glass)
+// Seconds after contact. Matches the fingertip's push / hold / lift keys in ultronInteractiveController.js, so the
+// pane travels with the finger instead of springing back up through it.
+const PRESS_PLUNGE = 0.045, PRESS_HOLD = 0.10, PRESS_END = 0.8;
 
 function addRipple(d) {
   const p = panes[d]; if (!p) return;
@@ -343,7 +395,7 @@ function onImpact(d) {
   setChecked(d, true);
   const p = panes[d]; if (!p) return;
   if (p.basePosY === undefined) p.basePosY = p.mesh.position.y;
-  press[d] = { t: 0, active: true };
+  const pr = (press[d] ||= { t: 0, active: false }); pr.t = 0; pr.active = true;
   if (ripples[d]) { ripples[d].userData.t = 0; ripples[d].visible = true; }
   scheduleBreakdown(d);
 }
@@ -368,11 +420,11 @@ function updatePress(dt) {
     if (pr && pr.active) {
       pr.t += dt;
       const t = pr.t;
-      // fast plunge down (~45 ms), then damped spring-back with a subtle bounce
       let off;
-      if (t < 0.045) { const u = t / 0.045; off = -PRESS_DEPTH * (1 - (1 - u) * (1 - u)); }
-      else { const u = t - 0.045; off = -PRESS_DEPTH * Math.exp(-u * 14) * Math.cos(u * 26); }
-      if (t > 0.6) { pr.active = false; off = 0; }
+      if (t < PRESS_PLUNGE) { const u = t / PRESS_PLUNGE; off = -PRESS_DEPTH * u * (2 - u); }
+      else if (t < PRESS_HOLD) off = -PRESS_DEPTH;
+      else if (t < PRESS_END) { const u = t - PRESS_HOLD; off = -PRESS_DEPTH * Math.exp(-u * 13) * (Math.cos(u * 17) + 0.765 * Math.sin(u * 17)); } // soft spring-back from zero velocity
+      else { pr.active = false; off = 0; }
       p.mesh.position.y = p.basePosY + off;
       p.pressOffset = off;
     }
@@ -394,7 +446,7 @@ function updatePress(dt) {
 // ---- hero pane breakdown view ---------------------------------------------------
 const BREAKDOWN = {
   Boardroom: {
-    kicker: '01 · FLASH CORE', title: 'Your AI CEO',
+    kicker: '01 · YOUR AI CEO', title: 'Your AI CEO',
     sub: 'Executive Management Across Your Entire Business',
     hook: 'One executive brain managing every moving part — with guardrails built in so nothing slips.',
     pillars: [
@@ -420,14 +472,14 @@ const BREAKDOWN = {
     sub: 'First-Dollar ROI, Time Back & AI-Native Velocity',
     hook: 'Why Flash is the first dollar a CEO should spend before any other tool, agency, or hire.',
     pillars: [
-      ['Replace Agencies & Tool Bloat', 'Consolidates fragmented SaaS subscriptions and $5k–$15k/mo retainers into one system you own.'],
+      ['Replace Agencies & Tool Bloat', 'Consolidates scattered software subscriptions and outside agencies into one system you own.'],
       ['Reclaim Executive Time', 'Eliminates hours of coordination, manual handoffs, and managing contractors.'],
       ['Scale Faster With Raw AI Mastery', 'Built with deep native understanding of how AI actually works so output compounds without adding payroll.'],
       ['Measurable Traction', 'Connects daily execution directly to pipeline, output velocity, and real business growth.'],
     ],
   },
 };
-const BREAKDOWN_DELAY_MS = 400; // after the hand impact (checkmark + dip + ripple)
+const BREAKDOWN_DELAY_MS = 320; // after the hand impact (checkmark + dip + ripple)
 const bdEl = document.getElementById('breakdown');
 const bdBody = document.getElementById('bd-body');
 let bdDeck = null, bdTimer = null;
@@ -498,6 +550,24 @@ function renderHud(extra) {
     '<div id="live"></div>';
 }
 
+// Compile every shader, upload every texture and do the one-off CPU bounds pass behind the loader, so the first
+// click, checkmark, ripple or hover never pays for it mid-animation.
+async function prewarm() {
+  await Promise.all([envPromise, ...labelPromises]);
+  ultronBox.setFromObject(modelRoot);
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const v of Object.values(o.material)) if (v && v.isTexture) renderer.initTexture(v);
+  });
+  const fx = [];
+  for (const d of DECKS) if (panes[d]) fx.push(panes[d].check, ripples[d]);
+  for (const m of fx) m.visible = true; // opacity 0
+  try { await renderer.compileAsync(scene, camera); } catch (_) { /* compiled on first render instead */ }
+  controller.update(1 / 60);
+  renderer.render(scene, camera);
+  for (const m of fx) m.visible = false;
+}
+
 async function boot() {
   const url = params.get('model') || MODEL_URL;
   const t0 = performance.now();
@@ -512,6 +582,9 @@ async function boot() {
   }
   modelRoot = gltf.scene;
   applyUltronAnisotropy(modelRoot);
+  applyMaterialFinish(modelRoot);
+  // Always on screen; skipping culling avoids a CPU skinning pass over every vertex for bounds.
+  modelRoot.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
   scene.add(modelRoot);
   // Lower the console substantially (Joshua, Dec 22): arms and hands rest above the panes.
   consoleGroup = new THREE.Group();
@@ -522,13 +595,14 @@ async function boot() {
   scene.add(consoleGroup);
   setupConsole(cgltf.scene);
 
-  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const idleParam = params.get('idle');
   controller = new UltronInteractiveController(modelRoot, {
-    reducedMotion: reduced,
+    reducedMotion: reducedQuery.matches,
     surface: MODES[mode].surface,
     idleEnabled: idleParam === null ? true : !(idleParam === '0' || idleParam === 'off'),
   });
+  reducedQuery.addEventListener('change', (e) => controller.setReducedMotion(e.matches));
   document.getElementById('toggle-idle').checked = controller.idleEnabled;
   controller.on('impact', (d) => onImpact(d));
   controller.on('state', (s) => {
@@ -538,6 +612,8 @@ async function boot() {
   let morphMeshes = 0;
   modelRoot.traverse((o) => { if (o.morphTargetInfluences && o.morphTargetInfluences.length) morphMeshes++; });
   renderHud({ animationsInFile: gltf.animations.length, morphMeshes });
+  await prewarm();
+  ready = true;
   document.getElementById('loader').classList.add('done');
 
   window.__ULTRON__ = {
@@ -550,7 +626,7 @@ async function boot() {
     morphMeshes,
     panes: Object.keys(panes),
     controller,
-    THREE,
+    THREE, scene, camera, renderer,
     getMode: () => mode,
     setMode,
     triggerDeck,
@@ -585,34 +661,26 @@ async function boot() {
 
 // ---- picking -------------------------------------------------------------------
 const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const paneHits = [];
 let hoverDeck = null;
-// Cached canvas rect: refreshed on resize / scroll / mode change instead of forcing layout on every pointer event.
-let canvasRect = null;
-function refreshCanvasRect() { canvasRect = canvas.getBoundingClientRect(); }
-function getCanvasRect() { if (!canvasRect || !canvasRect.width || !canvasRect.height) refreshCanvasRect(); return canvasRect; }
 window.addEventListener('scroll', refreshCanvasRect, { passive: true, capture: true });
 
-function setRayFromEvent(e) {
-  const r = getCanvasRect();
-  const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
+function setRay(clientX, clientY) {
+  ndc.set(((clientX - view.left) / view.w) * 2 - 1, 1 - ((clientY - view.top) / view.h) * 2);
   raycaster.setFromCamera(ndc, camera);
 }
-// Panes only (3 small meshes). Never raycast the 462k-triangle skinned Ultron mesh on pointer events:
-// that forced CPU skinning + morph evaluation on every mouse move and stalled clicks.
-function pickPaneOnly(e) {
-  setRayFromEvent(e);
-  const paneHits = raycaster.intersectObjects(paneMeshes, false);
-  return paneHits.length ? { deck: paneHits[0].object.userData.deck } : null;
+// Panes only (3 two-triangle meshes). Never raycast the 462k-triangle skinned Ultron mesh on pointer events:
+// that forces CPU skinning + morph evaluation and stalls clicks.
+function pickPane(clientX, clientY) {
+  setRay(clientX, clientY);
+  paneHits.length = 0;
+  raycaster.intersectObjects(paneMeshes, false, paneHits);
+  return paneHits.length ? paneHits[0].object.userData.deck : null;
 }
-// Lightweight bounding-box test for "clicked on Ultron" (generic tap gesture), no triangle tests.
+// Lightweight bounding-box test for "clicked on Ultron" (generic tap gesture). The box is computed once in prewarm().
 const ultronBox = new THREE.Box3();
-function pickUltronBox(e) {
-  if (!modelRoot) return null;
-  setRayFromEvent(e);
-  ultronBox.setFromObject(modelRoot);
-  return raycaster.ray.intersectsBox(ultronBox) ? { ultron: true } : null;
-}
-function pick(e) { return pickPaneOnly(e) || pickUltronBox(e); }
+function pickUltronBox(clientX, clientY) { setRay(clientX, clientY); return raycaster.ray.intersectsBox(ultronBox); }
 function triggerDeck(d) {
   if (!controller) return;
   pendingImpact[d] = true;
@@ -621,40 +689,40 @@ function triggerDeck(d) {
   setTimeout(() => { if (pendingImpact[d]) onImpact(d); }, 3000);
 }
 
-function normFromEvent(e) {
-  const r = getCanvasRect();
-  const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
-  const ny = -(((e.clientY - r.top) / r.height) * 2 - 1);
-  return [nx, ny];
-}
-let downAt = null;
-const CLICK_MOVE_PX = 9;          // forgiving drag threshold: tiny mouse movement never swallows a click
-canvas.addEventListener('pointermove', (e) => {
-  if (!controller) return;
-  const [x, y] = normFromEvent(e); controller.setPointer(x, y, true);
-  const p = pickPaneOnly(e); hoverDeck = p && p.deck ? p.deck : null;
+// Pointer events only record the latest position; applyPointer() uses it once per frame, whatever the mouse's rate.
+const pointer = { x: 0, y: 0, dirty: false };
+function applyPointer() {
+  if (!pointer.dirty) return;
+  pointer.dirty = false;
+  hoverDeck = pickPane(pointer.x, pointer.y); // leaves the normalized position in ndc
+  controller.setPointer(ndc.x, ndc.y, true);
   controller.setHoverDeck(hoverDeck);
-  const cur = hoverDeck ? 'pointer' : 'default';
-  if (canvas.style.cursor !== cur) canvas.style.cursor = cur;
-});
-canvas.addEventListener('pointerleave', () => { if (controller) controller.pointerLeave(); hoverDeck = null; });
+  setCursor(hoverDeck ? 'pointer' : 'default');
+}
+let cursor = 'default';
+function setCursor(c) { if (c !== cursor) { cursor = c; canvas.style.cursor = c; } }
+function movePointer(x, y) { pointer.x = x; pointer.y = y; pointer.dirty = true; }
+function leavePointer() { pointer.dirty = false; hoverDeck = null; if (controller) controller.pointerLeave(); }
+
+const down = { active: false, x: 0, y: 0 };
+const CLICK_MOVE_PX = 9;          // forgiving drag threshold: tiny mouse movement never swallows a click
+canvas.addEventListener('pointermove', (e) => movePointer(e.clientX, e.clientY), { passive: true });
+canvas.addEventListener('pointerleave', leavePointer);
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.button !== undefined && e.button !== 0) { downAt = null; return; }
-  downAt = [e.clientX, e.clientY, e.timeStamp, e.pointerId];
+  down.active = !e.button;
+  if (!down.active) return;
+  down.x = e.clientX; down.y = e.clientY;
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
 });
-canvas.addEventListener('pointercancel', () => { downAt = null; });
+canvas.addEventListener('pointercancel', () => { down.active = false; });
 canvas.addEventListener('pointerup', (e) => {
-  if (!controller || !downAt) return;
-  const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]);
-  downAt = null;
-  if (moved > CLICK_MOVE_PX) return;
-  const p = pickPaneOnly(e);
-  if (p && p.deck) { triggerDeck(p.deck); return; }
-  // Released just off a pane edge after pressing on it? Use the press location as a fallback.
-  const pd = pickPaneOnly({ clientX: downAtFallbackX(e), clientY: downAtFallbackY(e) });
-  if (pd && pd.deck) { triggerDeck(pd.deck); return; }
-  if (pickUltronBox(e)) controller.triggerClick();
+  if (!ready || !down.active) return;
+  down.active = false;
+  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_MOVE_PX) return;
+  // Released just off a pane edge after pressing on it? The press location still counts.
+  const d = pickPane(e.clientX, e.clientY) || pickPane(down.x, down.y);
+  if (d) triggerDeck(d);
+  else if (pickUltronBox(e.clientX, e.clientY)) controller.triggerClick();
 });
 // The open breakdown card sits over the right pane (Replace & Scale) on desktop and over the panes on small screens.
 // A click/tap on the card that lands on a pane still reaches that pane; taps on the card's tabs / close button stay UI.
@@ -664,18 +732,14 @@ if (bdEl) {
     bdDown = (e.target.closest && e.target.closest('button')) ? null : [e.clientX, e.clientY, e.timeStamp];
   });
   bdEl.addEventListener('pointerup', (e) => {
-    if (!controller || !bdDown || (e.target.closest && e.target.closest('button'))) { bdDown = null; return; }
+    if (!ready || !bdDown || (e.target.closest && e.target.closest('button'))) { bdDown = null; return; }
     const moved = Math.hypot(e.clientX - bdDown[0], e.clientY - bdDown[1]);
     bdDown = null;
     if (moved > CLICK_MOVE_PX) return; // no hold-time limit: under load pointerup timestamps lag seconds behind pointerdown
-    const p = pickPaneOnly(e);
-    if (p && p.deck) triggerDeck(p.deck);
+    const d = pickPane(e.clientX, e.clientY);
+    if (d) triggerDeck(d);
   });
 }
-let lastDownXY = [0, 0];
-canvas.addEventListener('pointerdown', (e) => { lastDownXY = [e.clientX, e.clientY]; }, true);
-function downAtFallbackX() { return lastDownXY[0]; }
-function downAtFallbackY() { return lastDownXY[1]; }
 
 // ---- UI ------------------------------------------------------------------------
 function setMode(m, updateUrl = true) {
@@ -688,7 +752,7 @@ function setMode(m, updateUrl = true) {
   if (updateUrl && !embed) {
     const u = new URL(location.href); u.searchParams.set('mode', m); history.replaceState(null, '', u);
   }
-  resize(); frameCamera(); refreshCanvasRect();
+  resize();
 }
 for (const b of document.querySelectorAll('.modes button')) b.addEventListener('click', () => setMode(b.dataset.mode));
 for (const d of DECKS) document.getElementById('deck-' + d).addEventListener('click', () => triggerDeck(d));
@@ -699,40 +763,63 @@ document.getElementById('toggle-look').addEventListener('change', (e) => control
 
 // Allow the host page (Flash / Herdr) to drive the embed via postMessage.
 window.addEventListener('message', (ev) => {
-  const m = ev.data; if (!m || typeof m !== 'object' || !controller) return;
+  const m = ev.data; if (!m || typeof m !== 'object' || !ready) return;
   if (m.type === 'ultron:deck' && DECKS.includes(m.deck)) triggerDeck(m.deck);
   if (m.type === 'ultron:tap') controller.triggerClick();
   if (m.type === 'ultron:mode') setMode(normalizeMode(m.mode), false);
   if (m.type === 'ultron:idle') controller.setIdleEnabled(!!m.enabled);
   if (m.type === 'ultron:reset') resetChecks();
+  // Cursor position over the rest of the host page (this frame's CSS px, may be outside it), so the gaze keeps following.
+  if (m.type === 'ultron:pointer' && Number.isFinite(m.x) && Number.isFinite(m.y)) movePointer(m.x, m.y);
+  if (m.type === 'ultron:pointerleave') leavePointer();
 });
 
 // ---- loop ----------------------------------------------------------------------
-let lastT = performance.now();
-let frames = 0, fpsT = 0, fps = 0;
-let lastHudT = -1e9;
-function loop() {
+const MAX_DT = 0.05;              // a stalled or backgrounded tab resumes smoothly instead of jumping
+let lastT = -1, onScreen = true;
+let frames = 0, fpsT = 0, fps = 0, lastHudT = -1e9;
+let liveEl = null;
+new IntersectionObserver((entries) => { onScreen = entries[entries.length - 1].isIntersecting; }).observe(canvas);
+
+// Frame governor: after ~2 s of sustained slow frames, trade a little resolution (never below 1.5x on HiDPI) for smoothness.
+let slowFrames = 0;
+function governResolution(raw) {
+  if (raw > 0.25) return; // tab switch or debugger pause, not GPU load
+  slowFrames = raw > 0.0215 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
+  if (slowFrames < 90) return;
+  slowFrames = 0;
+  if (Math.min(window.devicePixelRatio || 1, pixelRatioCap) > 1.5) { pixelRatioCap = Math.max(1.5, pixelRatioCap - 0.25); resize(); }
+}
+
+function updateHudLive(now) { // HUD text at 4 Hz, never in embed mode
+  if (now - lastHudT < 250) return;
+  lastHudT = now;
+  if (!liveEl && !(liveEl = document.getElementById('live'))) return;
+  const s = controller.getState();
+  const a = controller.boneAnglesDeg();
+  liveEl.innerHTML = '<div>Mode: <b>' + MODES[mode].label + '</b></div><div>State: <b>' + (DECK_LABELS[s.state] || s.state) + '</b> t=' + s.clipTime.toFixed(2) + 's · look x=' + s.look.x.toFixed(2) +
+    ' y=' + s.look.y.toFixed(2) + (s.look.inside ? '' : ' (returned)') + ' · idle ' + (s.idleEnabled ? 'on' : 'off') +
+    ' · ' + fps + ' fps</div><div class="angles">' +
+    BONE_CONTRACT.map((n) => n + ' ' + (a[n] ?? 0).toFixed(1) + '°').join(' · ') + '</div>';
+}
+
+function loop(now) {
   requestAnimationFrame(loop);
-  const nowT = performance.now(); const dt = Math.min((nowT - lastT) / 1000, 0.05); lastT = nowT;
-  if (controller) {
-    if (!window.__FREEZE_SIM__) controller.update(dt);
-    if (!window.__FREEZE_SIM__) { updateHighlights(dt); updateChecks(dt); updatePress(dt); }
-    frames++; fpsT += dt;
-    if (fpsT > 0.5) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }
-    const live = embed ? null : document.getElementById('live');
-    if (live && nowT - lastHudT >= 250) { // HUD text at 4 Hz, never in embed mode
-      lastHudT = nowT;
-      const s = controller.getState();
-      const a = controller.boneAnglesDeg();
-      live.innerHTML = '<div>Mode: <b>' + MODES[mode].label + '</b></div><div>State: <b>' + (DECK_LABELS[s.state] || s.state) + '</b> t=' + s.clipTime.toFixed(2) + 's · look x=' + s.look.x.toFixed(2) +
-        ' y=' + s.look.y.toFixed(2) + (s.look.inside ? '' : ' (returned)') + ' · idle ' + (s.idleEnabled ? 'on' : 'off') +
-        ' · ' + fps + ' fps</div><div class="angles">' +
-        BONE_CONTRACT.map((n) => n + ' ' + (a[n] ?? '-').toFixed(1) + '°').join(' · ') + '</div>';
-    }
+  const raw = lastT < 0 ? 1 / 60 : (now - lastT) / 1000; // rAF timestamp: vsync-aligned, no callback jitter
+  lastT = now;
+  if (!ready || !onScreen) return; // the last frame stays on the canvas
+  const dt = Math.min(Math.max(raw, 0), MAX_DT);
+  if (!window.__FREEZE_SIM__) {
+    applyPointer();
+    controller.update(dt);
+    updateHighlights(dt); updateChecks(dt); updatePress(dt);
   }
+  frames++; fpsT += raw;
+  if (fpsT > 0.5) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }
+  if (!embed) updateHudLive(now);
+  governResolution(raw);
   renderer.render(scene, camera);
 }
 setMode(mode, false);
-refreshCanvasRect();
 boot();
-loop();
+requestAnimationFrame(loop);
