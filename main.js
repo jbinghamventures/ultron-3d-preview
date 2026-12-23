@@ -143,13 +143,14 @@ function setupConsole(root) {
 
 
 // ---- hero pane labels (Dec 22, 2026): Your AI CEO | AutoPilot | Replace & Scale ----------
+// Flow render graphics (YOUR AI CEO / AUTOPILOT / REPLACE & SCALE) rectified to 2048x1280.
 // The old Boardroom / Content Factory / Results dashboards were baked into each pane's base-color +
 // emissive texture inside the console GLB. We swap BOTH maps for the new minimalist label texture,
 // so the old text is fully replaced (no overlay, no double text). Console GLB file stays untouched.
 const PANE_LABEL_TEX = {
-  Boardroom: './assets/pane_label_your_ai_ceo.webp',
-  ContentFactory: './assets/pane_label_autopilot.webp',
-  Results: './assets/pane_label_replace_scale.webp',
+  Boardroom: './assets/pane_flow_your_ai_ceo.webp',
+  ContentFactory: './assets/pane_flow_autopilot.webp',
+  Results: './assets/pane_flow_replace_scale.webp',
 };
 const paneLabelState = { loaded: 0, error: null };
 const texLoader = new THREE.TextureLoader();
