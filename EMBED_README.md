@@ -50,15 +50,15 @@ Loader requirement: the web GLB needs a Draco decoder (`KHR_draco_mesh_compressi
   loading="lazy" allow="autoplay"></iframe>
 ```
 
-## iframe embed — Herdr Side Tab (full replacement of the existing Herdr side-tab UI)
+## iframe embed — Herdr Side Tab (3D Ultron visual slot only)
 
-Joshua confirmed the Herdr side-tab embed is a **full replacement** of the existing Herdr side-tab UI, not a layer on top of it. Bryson should remove the current side-tab UI and put this iframe in its place. Use chrome-free embed mode (`embed=1`), which hides the preview HUD, buttons, captions and the preview's mock "Herdr workspace" panel, so only the Ultron scene shows. Nothing old should remain behind or beside it.
+Joshua clarified: **do not replace Herdr's functionality or structure.** Herdr stays functionally unchanged. Only the 3D Ultron visual slot in the side tab uses the Ultron embed. The surrounding side-tab styling should match the robot: a black-and-white obsidian / smoked-glass look with subtle blue secondary highlights, without changing any existing Herdr behavior.
 
-The iframe fills the whole side-tab container: 100% width and 100% height, no border, no padding, no margin.
+Use chrome-free embed mode (`embed=1`), which hides the preview HUD, buttons, captions and the preview's mock "Herdr workspace" panel, so the slot shows only the Ultron scene. The iframe fills its visual slot: 100% width and 100% height of that slot, no border.
 
 ```html
-<!-- Replace the existing Herdr side-tab UI entirely with this container + iframe -->
-<div id="herdr-side-tab" style="position:relative;width:100%;height:100%;padding:0;margin:0;overflow:hidden;background:#07090d">
+<!-- Place inside the existing Herdr side-tab 3D visual slot only. Leave all other Herdr UI and behavior as is. -->
+<div class="herdr-ultron-slot" style="position:relative;width:100%;height:100%;overflow:hidden;background:#07090d">
   <iframe
     src="https://jbinghamventures.github.io/ultron-3d-preview/?mode=herdr-tab&embed=1"
     title="Flash Ultron — Herdr"
@@ -67,14 +67,21 @@ The iframe fills the whole side-tab container: 100% width and 100% height, no bo
 </div>
 ```
 
-Checklist for the swap:
-1. Remove the old Herdr side-tab UI content (do not keep it behind or next to the iframe).
-2. Give the side-tab container an explicit height (for example `height:100%` of its parent, or a fixed height) so the 100%-height iframe fills it.
+Suggested styling tokens for the slot surround (visual only; match existing Herdr tokens if they already exist):
+- Base / background: obsidian black `#07090D`
+- Panels: smoked glass, e.g. `rgba(14,17,24,.82)` with backdrop blur and a thin light border `rgba(255,255,255,.10)`
+- Text / primary highlights: white `#EEF6FF` (same as the LED eyes)
+- Subtle blue secondary highlights: `#7AA2FF`
+
+Checklist:
+1. Keep Herdr's existing functionality and structure unchanged.
+2. Put the iframe only in the 3D Ultron visual slot; give that slot an explicit height so the 100%-height iframe fills it.
 3. Keep `embed=1` in the URL so no preview controls appear.
+4. Style the slot surround to the obsidian / smoked-glass look with subtle blue secondary highlights.
 
 ## Driving the embed from the host page (optional)
 
-Because the Herdr side tab is fully replaced by the embed, deck reactions there come from tapping the console panes inside the embed. If Herdr still needs to trigger them from elsewhere, use `postMessage`:
+In Herdr, deck reactions can come from tapping the console panes inside the embed, or Herdr can trigger them from its own UI with `postMessage` (this does not change existing Herdr behavior):
 
 ```js
 const frame = document.querySelector('iframe[title^="Flash Ultron"]');
@@ -89,7 +96,7 @@ frame.contentWindow.postMessage({ type: 'ultron:idle', enabled: true }, '*');
 export function UltronHero({ mode = 'flash-hero', style }) {
   const src = `https://jbinghamventures.github.io/ultron-3d-preview/?mode=${mode}&embed=1`;
   const base = mode === 'herdr-tab'
-    ? { display: 'block', width: '100%', height: '100%' } // full-bleed replacement of the Herdr side-tab UI
+    ? { display: 'block', width: '100%', height: '100%' } // fills the Herdr side-tab 3D visual slot only
     : { width: '100%', aspectRatio: '16 / 9' };
   return (
     <iframe
@@ -101,7 +108,7 @@ export function UltronHero({ mode = 'flash-hero', style }) {
   );
 }
 // <UltronHero mode="flash-hero" />   Flash homepage hero (AutoPilot 1A)
-// <UltronHero mode="herdr-tab" />    Herdr side tab (full replacement; render inside the side-tab container only)
+// <UltronHero mode="herdr-tab" />    Herdr side tab (render inside the 3D Ultron visual slot only)
 ```
 
 ## React Three Fiber (native, no iframe)
