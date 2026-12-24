@@ -78,9 +78,12 @@ export const CONFIG = {
     omegaFollow: 7.5, omegaReturn: 4.5,
     omegaWeight: 5.0,
     omegaReady: 8,             // shoulder of the hover reach; every joint further out trails the one before it:
-    followThrough: 0.034,      // seconds of lag per joint (shoulder, upper arm, elbow, wrist, hand, fingers)
+    followThrough: 0.034,      // seconds of lag per joint while reaching (shoulder, upper arm, elbow, wrist, hand, fingers)
     poise: { down: [0.14, 0.42], back: [0.70, 1.36] }, // seconds into a press: hover hand -> press, press -> hover hand
-    handoverDelay: 0.22,       // seconds the arriving hand lets the leaving one go first when the reach changes arms
+    omegaLeave: 8.6,           // an arm on its way back to rest is a little quicker than one that reaches
+    omegaTurnBack: 16,         // how fast a reach that is called off midway changes over to the way back
+    withdraw: 0.010,           // lag per joint on the way back to rest: the arm folds in nearly as one, so the hand never drags over the edge
+    handoverDelay: 0.26,       // seconds the arriving hand lets the leaving one go first when the reach changes arms
     hoverGrace: 0.16,          // seconds a pane stays hovered while the cursor crosses the gap to the next one
     omegaSuppress: 17, omegaResume: 5,
     idleSeconds: 3.0,          // cursor still for this long away from the panes: ease back to rest
@@ -103,7 +106,7 @@ export const CONFIG = {
 
 // ---------------------------------------------------------------------------
 // Channels: every animated value lives in one flat Float64Array, so a frame allocates nothing.
-//   index = bone * 3 + (0 pitch | 1 yaw | 2 roll), then the 4 staged hand-morph weights, then 6 limb twists.
+//   index = bone * 3 + (0 pitch | 1 yaw | 2 roll), then the 4 staged hand-morph weights, 6 limb twists, 2 relaxed-hand weights.
 // Offsets are CHARACTER space degrees:
 //   pitch: + = nod down / swing limb forward (toward viewer)
 //   yaw:   + = turn toward the VIEWER'S RIGHT (Ultron's left, +X)
@@ -116,7 +119,8 @@ const N_BONES = BONE_CONTRACT.length;
 const LEAD_L = N_BONES * 3, LEAD_R = LEAD_L + 1, FOLLOW_L = LEAD_L + 2, FOLLOW_R = LEAD_L + 3;
 // Twist = rotation about a segment's own long axis (its local +Y), in degrees, + = pronate (palm turns down).
 const TWIST = LEAD_L + 4; // forearm, wrist, hand for L, then the same for R
-const N_CH = TWIST + 6;
+const RELAX_L = TWIST + 6, RELAX_R = RELAX_L + 1; // the soft resting hand of a hovered pane
+const N_CH = TWIST + 8;
 const TWIST_OF = BONE_CONTRACT.map((n) => { const k = ['Elbow', 'Wrist', 'Hand'].indexOf(n.slice(0, -2)); return k < 0 ? -1 : TWIST + k + (n.endsWith('_R') ? 3 : 0); });
 const PARENT_INDEX = BONE_CONTRACT.map((n) => BONE_CONTRACT.indexOf(BONE_PARENT[n])); // -1 = rig node
 const SIDE = BONE_CONTRACT.map((n) => (n.endsWith('_L') ? 'L' : n.endsWith('_R') ? 'R' : ''));
@@ -184,24 +188,28 @@ const ARM_LAG = [-0.02, -0.012, 0, 0.018, 0.03];
 const PRESS = { rise: 0.15, via: 0.28, hover: 0.39, touch: 0.48, push: 0.525, hold: 0.59, lift: 0.78, back: 1.02, drop: 1.22, end: 1.54 };
 
 // ---- Hovering a pane --------------------------------------------------------------------------------
-// A relaxed hand resting in the air ~5 cm (robot scale) above the hovered pane: palm down, wrist nearly straight, fingers
-// softly curled with the index a little longer. Solved on the real rig so the index fingertip and the palm are both over
-// the pane itself: side = u 0.56, center = u 0.58 of its width, a third of the way down. Same row layout as above.
-const HOVER_SIDE = [-1.1, -0.4, 1.2,  24.7, 1.6, -0.8,  1, 10, -0.4,  3.1, 7.7, -3.3,  -0.1, 7.5, -5.5,  125.7];
-const HOVER_CENTER = [1.3, 5, -7.2,  24.9, 3.2, -16.2,  2.5, 18, -6.7,  -1.1, -0.7, -2.5,  -8.4, -5.2, -0.7,  142.3];
-// The point each reach passes through halfway between rest and hover: the elbow stays by the body and
-// bends, so the hand lifts straight up over the console's back edge. Solved with the real joint lag so that no hand vertex
-// comes closer than ~0.014 to the console, on the way in or out.
-const RISE_SIDE = [1.8, 0.7, 0.2,  -1.6, -5.9, 1.7,  49.5, 7.1, 2.1,  -22, -17.2, 2.2,  -1.4, 2.1, -6.2,  122.4];
-const RISE_CENTER = [0.8, 4.9, 4,  -24, -3.6, -8.4,  73.2, 9.6, -3.4,  -14.5, -12.1, 2.2,  -21, -9.1, -1.7,  115.3];
-const HOVER_FINGERS = { lead: 0.3, follow: 0.5 };
+// A relaxed hand resting in the air just above the hovered pane: palm down and level, turned a little inward, fingers together
+// and softly bent (HandRelax). Solved on the real rig so the hand is over the pane itself. Same row layout as above.
+const HOVER_SIDE = [0.5, 8.3, -9.1,  20.6, 7, 15.8,  4.4, 14.8, -2.7,  -8.9, 9.4, 1.1,  13.1, 21.8, -24.8,  129.6];
+const HOVER_CENTER = [1.5, 10, -9.2,  25.2, 8.1, -16.9,  -0.2, 11, 10.7,  1.4, 3.6, 4,  15.7, 18.7, -17.9,  128.5];
+// The point a reach passes through halfway from rest to hover (RISE) and back (FALL): the elbow draws back and bends, so
+// the hand lifts over the console's back edge. Solved in the live controller against a swept hand-versus-console test.
+// No pronation column: the turn of the palm has its own timing, see TURN_BY.
+const RISE_SIDE = [-1.8, 7.4, -7.5,  -27.5, 10.9, -9.9,  60.8, 3.2, -1.7,  6.3, -5.9, 4.6,  10.4, -4.3, 11.2];
+const RISE_CENTER = [-2.9, 3.4, -7.7,  -28.3, 13.2, -10.1,  67.6, 6.1, -2.2,  8.1, 0.5, 10.1,  2.3, -1.6, 4];
+const FALL_SIDE = [6.3, -6.5, 6.8,  -13.5, 14, -2.1,  36, 8.8, -11.9,  8.4, 8.9, -15.1,  18.6, 16.2, 14.2];
+const FALL_CENTER = [6, -2.1, -1.2,  -16.2, -6.3, -10.5,  50.4, 11.3, -14.4,  7.3, 17.3, 7,  16.6, 18.3, 5.4];
+// At rest the palms face the viewer. So the palm turns over and the fingers gather in the first part of a reach, while the
+// hand is still low behind the console, and undo that only at the very end of the way back: only the back of the hand shows.
+const TURN_BY = 0.42, GATHER_BY = 0.3;
+const CARRY = { lead: 0.9, follow: 0.24 }; // while the hand is lifted over the edge it closes a little more, like any hand being carried
 // torso: [pitch, yaw], the chest turns and leans into the reach.
-const RIGHT = { base: B.Shoulder_R, yaw: 1, twist: TWIST + 3, lead: LEAD_R, follow: FOLLOW_R };
-const LEFT = { base: B.Shoulder_L, yaw: -1, twist: TWIST, lead: LEAD_L, follow: FOLLOW_L };
+const RIGHT = { base: B.Shoulder_R, yaw: 1, twist: TWIST + 3, relax: RELAX_R, lead: LEAD_R, follow: FOLLOW_R };
+const LEFT = { base: B.Shoulder_L, yaw: -1, twist: TWIST, relax: RELAX_L, lead: LEAD_L, follow: FOLLOW_L };
 const READY = [
-  { deck: 'Boardroom', pose: HOVER_SIDE, rise: RISE_SIDE, torso: [0.8, -1.2], ...RIGHT },
-  { deck: 'ContentFactory', pose: HOVER_CENTER, rise: RISE_CENTER, torso: [2, 4.6], ...RIGHT },
-  { deck: 'Results', pose: HOVER_SIDE, rise: RISE_SIDE, torso: [0.8, 1.2], ...LEFT },
+  { deck: 'Boardroom', pose: HOVER_SIDE, rise: RISE_SIDE, fall: FALL_SIDE, torso: [0.8, -1.2], ...RIGHT },
+  { deck: 'ContentFactory', pose: HOVER_CENTER, rise: RISE_CENTER, fall: FALL_CENTER, torso: [2, 4.6], ...RIGHT },
+  { deck: 'Results', pose: HOVER_SIDE, rise: RISE_SIDE, fall: FALL_SIDE, torso: [0.8, 1.2], ...LEFT },
 ];
 // Halfway between two panes on the same arm the forearm lifts and the hand hangs a touch, like a hand moving over keys.
 const GLIDE = [0, 0, 0,  0, 0, 0,  7, 0, 0,  3, 0, 0,  2, 0, 0];
@@ -293,21 +301,25 @@ const drift = (t, s) => (Math.sin(t * 0.37 + s) + 0.6 * Math.sin(t * 0.83 + s * 
 //   base, dir: finger center line   at: knuckle, middle and end joint along it   deg: flexion at each joint, morph = 1
 const PALM_NORMAL = new THREE.Vector3(0.307, -0.078, -0.948).normalize();
 const FINGERS = [
-  { name: 'index', stage: 0, base: [-0.0177, 0.0669, 0.0030], dir: [-0.111, 0.991, -0.077], at: [0.004, 0.031, 0.0595], deg: [10, 9, 5] },
-  { name: 'middle', stage: 1, base: [0.0114, 0.0676, 0.0147], dir: [0.030, 0.997, -0.071], at: [0.004, 0.035, 0.0650], deg: [66, 84, 44] },
-  { name: 'ring', stage: 1, base: [0.0390, 0.0650, 0.0246], dir: [0.159, 0.987, -0.029], at: [0.004, 0.031, 0.0600], deg: [70, 86, 44] },
-  { name: 'pinky', stage: 1, base: [0.0650, 0.0558, 0.0335], dir: [0.287, 0.958, -0.014], at: [0.004, 0.028, 0.0480], deg: [72, 86, 42] },
-  { name: 'thumb', stage: 0, base: [-0.0440, 0.0212, -0.0060], dir: [-0.600, 0.742, -0.300], at: [0.006, 0.0240], deg: [24, 34], toward: [0.70, 0.35, -0.55] },
+  { name: 'index', stage: 0, base: [-0.0177, 0.0669, 0.0030], dir: [-0.111, 0.991, -0.077], at: [0.004, 0.031, 0.0595], deg: [10, 9, 5], relax: [8, 16, 8] },
+  { name: 'middle', stage: 1, base: [0.0114, 0.0676, 0.0147], dir: [0.030, 0.997, -0.071], at: [0.004, 0.035, 0.0650], deg: [66, 84, 44], relax: [12, 18, 10] },
+  { name: 'ring', stage: 1, base: [0.0390, 0.0650, 0.0246], dir: [0.159, 0.987, -0.029], at: [0.004, 0.031, 0.0600], deg: [70, 86, 44], relax: [15, 20, 11] },
+  { name: 'pinky', stage: 1, base: [0.0650, 0.0558, 0.0335], dir: [0.287, 0.958, -0.014], at: [0.004, 0.028, 0.0480], deg: [72, 86, 42], relax: [18, 22, 12] },
+  { name: 'thumb', stage: 0, base: [-0.0440, 0.0212, -0.0060], dir: [-0.600, 0.742, -0.300], at: [0.006, 0.0240], deg: [24, 34], toward: [0.70, 0.35, -0.55], relax: [20, 20] },
 ].map((f) => {
   const dir = new THREE.Vector3(...f.dir).normalize();
+  // Relaxed hand: the mesh rests with its fingers fanned out; letting go brings them together, nearly parallel.
+  const close = new THREE.Quaternion();
+  if (f.name !== 'thumb') close.setFromUnitVectors(dir, dir.clone().lerp(new THREE.Vector3(0.06, 0.995, -0.055), 1.3).normalize());
   const toward = f.toward ? new THREE.Vector3(...f.toward) : PALM_NORMAL;
-  return { ...f, base: new THREE.Vector3(...f.base), dir, axis: new THREE.Vector3().crossVectors(dir, toward).normalize() };
+  return { ...f, base: new THREE.Vector3(...f.base), dir, close, axis: new THREE.Vector3().crossVectors(dir, toward).normalize() };
 });
 const HINGE_HALF_WIDTH = 0.0045;
 // The tapping shape: the index points, middle / ring / pinky fold into the palm (~195 deg in total), the thumb tucks.
 // A morph moves vertices in straight lines, so a fold that deep would pinch the fingers thin halfway. HandFollow is
 // therefore played through in-between shapes at 1/3 and 2/3 of the fold, added in memory next to the GLB's targets.
 const FOLD_STEPS = ['HandFollowA_', 'HandFollowB_', 'HandFollow_'];
+const RELAX = 'HandRelax_'; // every finger softly bent (a little more toward the pinky) and side by side; also in memory only
 function addMorphTarget(mesh, name) {
   const g = mesh.geometry, count = g.attributes.position.count;
   for (const key of ['position', 'normal']) if (g.morphAttributes[key]) g.morphAttributes[key].push(new THREE.BufferAttribute(new Int16Array(count * 3), 3, true));
@@ -323,12 +335,12 @@ function rebuildFingerCurl(mesh, side) {
   const inFinger = (i) => source.some((a) => Math.abs(a.getX(i)) + Math.abs(a.getY(i)) + Math.abs(a.getZ(i)) > 1e-4);
   let any = false; for (let i = 0; i < P.count && !any; i++) any = inFinger(i);
   if (!any) return; // this part of the mesh has no fingers
-  for (const step of FOLD_STEPS) if (d[step + side] === undefined) addMorphTarget(mesh, step + side);
+  for (const step of [...FOLD_STEPS, RELAX]) if (d[step + side] === undefined) addMorphTarget(mesh, step + side);
   const shape = (name, amount, stage) => { const k = d[name + side]; return { pos: g.morphAttributes.position[k], nor: g.morphAttributes.normal && g.morphAttributes.normal[k], amount, stage }; };
-  const shapes = [shape('HandLead_', 1, 0), ...FOLD_STEPS.map((name, k) => shape(name, (k + 1) / FOLD_STEPS.length, 1))];
+  const shapes = [shape('HandLead_', 1, 0), ...FOLD_STEPS.map((name, k) => shape(name, (k + 1) / FOLD_STEPS.length, 1)), shape(RELAX, 1, -1)];
   const toHand = new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[hand], mesh.bindMatrix);
   const nToHand = new THREE.Matrix3().getNormalMatrix(toHand), toMesh = new THREE.Matrix3().setFromMatrix4(toHand).invert(), nToMesh = nToHand.clone().invert();
-  const p = new THREE.Vector3(), q = new THREE.Vector3(), n = new THREE.Vector3(), m = new THREE.Vector3(), c = new THREE.Vector3(), flip = side === 'L' ? -1 : 1;
+  const p = new THREE.Vector3(), q = new THREE.Vector3(), n = new THREE.Vector3(), m = new THREE.Vector3(), c = new THREE.Vector3(), turn = new THREE.Quaternion(), flip = side === 'L' ? -1 : 1;
   const c1 = (v) => clamp(v, -1, 1); // the targets are stored as normalized int16
   for (let i = 0; i < P.count; i++) {
     if (!inFinger(i)) continue;
@@ -341,14 +353,17 @@ function rebuildFingerCurl(mesh, side) {
     n.fromBufferAttribute(N, i).applyMatrix3(nToHand).normalize(); n.x *= flip;
     const px = p.x, py = p.y, pz = p.z, nx = n.x, ny = n.y, nz = n.z;
     for (const sh of shapes) {
-      if (sh.stage !== best.stage) { sh.pos.setXYZ(i, 0, 0, 0); if (sh.nor) sh.nor.setXYZ(i, 0, 0, 0); continue; }
+      const relax = sh.stage < 0, deg = relax ? best.relax : best.deg;
+      if (!relax && sh.stage !== best.stage) { sh.pos.setXYZ(i, 0, 0, 0); if (sh.nor) sh.nor.setXYZ(i, 0, 0, 0); continue; }
       q.set(px, py, pz); m.set(nx, ny, nz);
       for (let j = best.at.length - 1; j >= 0; j--) { // outermost joint first, so each joint carries everything beyond it
         const w = THREE.MathUtils.smoothstep(s, best.at[j] - HINGE_HALF_WIDTH, best.at[j] + HINGE_HALF_WIDTH);
         if (w === 0) continue;
         c.copy(best.base).addScaledVector(best.dir, best.at[j]);
-        const angle = best.deg[j] * DEG * w * sh.amount;
-        q.sub(c).applyAxisAngle(best.axis, angle).add(c); m.applyAxisAngle(best.axis, angle);
+        const angle = deg[j] * DEG * w * sh.amount;
+        q.sub(c).applyAxisAngle(best.axis, angle); m.applyAxisAngle(best.axis, angle);
+        if (relax && j === 0) { turn.identity().slerp(best.close, w); q.applyQuaternion(turn); m.applyQuaternion(turn); }
+        q.add(c);
       }
       q.x -= px; q.y -= py; q.z -= pz; q.x *= flip; q.applyMatrix3(toMesh);
       m.x *= flip; m.applyMatrix3(nToMesh).normalize(); n.fromBufferAttribute(N, i); m.sub(n);
@@ -439,6 +454,7 @@ export class UltronInteractiveController {
       free: new Spring(A.omegaResume),             // 1 = tracking owns the arms, 0 = a press owns them
       ready: READY.map(() => new Spring(A.omegaReady)),
       chain: READY.map(() => new Float64Array(JOINTS)), // hover weight as it travels from shoulder to fingers
+      leave: { R: new Spring(A.omegaTurnBack), L: new Spring(A.omegaTurnBack) }, // 0 = reaching, 1 = on the way back to rest
       poise: 1, poise0: 1,                         // 1 = the hover pose owns the pressing arm, 0 = the press does
       holdR: 0, holdL: 0,                          // resulting share of each arm that belongs to the hover pose
       hover: null, want: null, lostAt: 0, switchAt: -10, lastMove: -10, lx: 0, ly: 0,
@@ -517,7 +533,7 @@ export class UltronInteractiveController {
       if (!meshes++) names = Object.keys(d);
       if (isStaged && o.isSkinnedMesh) for (const side of ['L', 'R']) rebuildFingerCurl(o, side);
       const fold = ['L', 'R'].map((side) => FOLD_STEPS.map((name) => d[name + side]));
-      this.handMorphs.push({ inf, isStaged, staged, fold: fold.flat().every((k) => k !== undefined) ? fold : null, L: d.HandClose_L, R: d.HandClose_R });
+      this.handMorphs.push({ inf, isStaged, staged, fold: fold.flat().every((k) => k !== undefined) ? fold : null, relax: [d[RELAX + 'L'], d[RELAX + 'R']], L: d.HandClose_L, R: d.HandClose_R });
     });
     this.hand = new Float64Array(4); // leadL, leadR, followL, followR
     this.bind.handMorphMeshes = meshes;
@@ -529,6 +545,7 @@ export class UltronInteractiveController {
     for (let i = 0; i < 4; i++) h[i] = clamp(o[LEAD_L + i], 0, 1);
     for (let k = 0; k < this.handMorphs.length; k++) {
       const m = this.handMorphs[k];
+      for (let side = 0; side < 2; side++) if (m.relax[side] !== undefined) m.inf[m.relax[side]] = clamp(o[RELAX_L + side], 0, 1);
       if (m.fold) {
         m.inf[m.staged[0]] = h[0]; m.inf[m.staged[1]] = h[1];
         for (let side = 0; side < 2; side++) for (let q = 0; q < 3; q++) m.inf[m.fold[side][q]] = Math.max(0, 1 - Math.abs(h[2 + side] * 3 - (q + 1)));
@@ -742,33 +759,43 @@ export class UltronInteractiveController {
     // same arm is a clean crossfade (sum stays 1). Coming from or going to rest (sum 0..1) the arm follows a curve
     // through its rise pose, so the hand clears the console's edge instead of cutting straight through it.
     // While one hand presses, the other one waits for it before reaching for a newly hovered pane.
-    const lag = 1 - Math.exp(-dt / A.followThrough), press = this.busy ? this.active.clip : null, waiting = press !== null && this.active.t < press.resumeAt;
+    const press = this.busy ? this.active.clip : null, waiting = press !== null && this.active.t < press.resumeAt;
     const reach = on && (this.time - a.switchAt >= A.handoverDelay || press !== null);
     const fR = press && press.arm === 'R' ? a.poise : 1, fL = press && press.arm === 'L' ? a.poise : 1;
+    const reaching = !on || a.hover === null ? '' : a.hover === 'Results' ? 'L' : 'R';
+    a.leave.R.step(reaching === 'R' ? 0 : 1, dt); a.leave.L.step(reaching === 'L' ? 0 : 1, dt);
     for (let i = 0; i < READY.length; i++) {
-      const c = a.chain[i]; let w = a.ready[i].step(reach && a.hover === READY[i].deck && !(waiting && press.arm !== (i < 2 ? 'R' : 'L')) ? 1 : 0, dt);
+      const c = a.chain[i], lag = 1 - Math.exp(-dt / (A.followThrough + (A.withdraw - A.followThrough) * (i < 2 ? a.leave.R : a.leave.L).x)); let w;
+      a.ready[i].omega = reaching === (i < 2 ? 'R' : 'L') ? A.omegaReady : A.omegaLeave; // equal for both panes of one arm
+      w = a.ready[i].step(reach && a.hover === READY[i].deck && !(waiting && press.arm !== (i < 2 ? 'R' : 'L')) ? 1 : 0, dt);
       for (let j = 0; j < JOINTS; j++) w = c[j] += (w - c[j]) * lag;
     }
     const [c0, c1, c2] = a.chain;
     for (let i = 0; i < READY.length; i++) {
-      const R = READY[i], c = a.chain[i], right = i < 2, f = right ? fR : fL;
+      const R = READY[i], c = a.chain[i], right = i < 2, f = right ? fR : fL, back = (right ? a.leave.R : a.leave.L).x;
       if (c[0] < 0.0005 && c[JOINTS - 1] < 0.0005) continue;
       for (let j = 0; j < 5; j++) {
         const sum = right ? c0[j] + c1[j] : c2[j]; if (sum < 1e-6) continue;
         const share = c[j] / sum, W = Math.min(1, sum), E = W * W * (3 - 2 * W), k = share * E * (2 * E - 1) * f, rise = share * 4 * E * (1 - E) * f;
         const glide = i === 0 ? 4 * c0[j] * c1[j] * f : 0;
-        for (let q = j * 3; q < j * 3 + 3; q++) o[R.base + q] += (R.pose[q] * k + R.rise[q] * rise) * (q % 3 === YAW ? R.yaw : 1) + GLIDE[q] * glide;
-        if (j >= 2) o[R.twist + j - 2] += (R.pose[15] * k + R.rise[15] * rise) * PRONATION_SPLIT[j - 2];
+        for (let q = j * 3; q < j * 3 + 3; q++) o[R.base + q] += (R.pose[q] * k + (R.rise[q] + (R.fall[q] - R.rise[q]) * back) * rise) * (q % 3 === YAW ? R.yaw : 1) + GLIDE[q] * glide;
+        if (j >= 2) o[R.twist + j - 2] += R.pose[15] * share * THREE.MathUtils.smoothstep(sum, 0, TURN_BY) * PRONATION_SPLIT[j - 2] * f;
       }
-      o[R.lead] += HOVER_FINGERS.lead * c[5] * f; o[R.follow] += HOVER_FINGERS.follow * c[5] * f;
+      const fingers = right ? c0[5] + c1[5] : c2[5];
+      if (fingers > 1e-6) {
+        const share = c[5] / fingers * f, F = Math.min(1, fingers), carry = share * (4 * F * (1 - F)) ** 3; // only once the hand is well up
+        o[R.relax] += share * THREE.MathUtils.smoothstep(F, 0, GATHER_BY);
+        o[R.lead] += CARRY.lead * carry; o[R.follow] += CARRY.follow * carry;
+      }
       o[B.Torso + PITCH] += R.torso[0] * c[1] * f; o[B.Torso + YAW] += R.torso[1] * c[1] * f;
     }
     const wR = Math.min(1, c0[1] + c1[1]), wL = Math.min(1, c2[1]);
     a.holdR = wR * fR; a.holdL = wL * fL;
-    // the right hand takes the center pane; the left rests
+    // Off the panes one arm lifts toward the cursor. Over a pane only the reaching arm moves, the other one rests.
+    const free = on && a.hover === null;
     const freeR = Math.max(0, 1 - wR), freeL = Math.max(0, 1 - wL) * Math.max(0, 1 - c1[1]);
-    this._armPose(o, B.Shoulder_R, a.wR.step(on ? right : 0, dt) * freeR * a.free.x, -x, y, 1);
-    this._armPose(o, B.Shoulder_L, a.wL.step(on ? 1 - right : 0, dt) * freeL * a.free.x, x, y, -1);
+    this._armPose(o, B.Shoulder_R, a.wR.step(free ? right : 0, dt) * freeR * a.free.x, -x, y, 1);
+    this._armPose(o, B.Shoulder_L, a.wL.step(free ? 1 - right : 0, dt) * freeL * a.free.x, x, y, -1);
   }
   // `s` is the shoulder's channel base; UpperArm, Elbow, Wrist follow it in the bone contract order.
   _armPose(o, s, k, outward, y, sgn) {
